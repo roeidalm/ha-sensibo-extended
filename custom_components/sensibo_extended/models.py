@@ -36,8 +36,12 @@ def validate_state(device: dict, update: dict) -> dict:
         raise ValueError("This mode is not supported by the selected remote")
     capabilities = modes.get(mode, {})
     for key, cap in (("fanLevel", "fanLevels"), ("swing", "swing"), ("horizontalSwing", "horizontalSwing"), ("light", "light")):
-        if key in update and update[key] not in capabilities.get(cap, []):
-            raise ValueError(f"Unsupported {key} setting")
+        if key in update:
+            values = capabilities.get(cap, [])
+            canonical = next((v for v in values if str(v).lower() == str(update[key]).lower()), None)
+            if canonical is None:
+                raise ValueError(f"Unsupported {key} setting")
+            update = {**update, key: canonical}
     if "targetTemperature" in update:
         unit = update.get("temperatureUnit", current.get("temperatureUnit", device.get("temperatureUnit", "C")))
         values = capabilities.get("temperatures", {}).get(unit, {}).get("values", [])

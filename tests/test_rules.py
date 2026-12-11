@@ -92,3 +92,18 @@ def test_remote_capability_changes_take_effect_immediately(device):
     device["remoteCapabilities"]["modes"]["cool"]["temperatures"]["C"]["values"] = [18, 20, 22]
     with pytest.raises(ValueError):
         validate_state(device, {"targetTemperature": 24})
+
+
+def test_open_window_prevents_conflicting_threshold_turn_on(device):
+    engine = RuleEngine()
+    for rule in [
+        {"kind": "window", "device_id": device["id"], "entity_id": "binary_sensor.study_window"},
+        {"kind": "threshold", "device_id": device["id"], "metric": "temperature", "low": 20, "high": 26},
+    ]:
+        engine.save(rule, {device["id"]: device})
+    device["measurements"]["temperature"] = 30
+    assert not tick(engine, device, external={"binary_sensor.study_window": "on"})
+
+
+def test_legacy_case_insensitive_swing_values_are_mapped(device):
+    assert validate_state(device, {"swing": "rangefull"})["swing"] == "rangeFull"

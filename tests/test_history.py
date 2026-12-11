@@ -71,5 +71,10 @@ async def test_separate_devices_csv_and_limit(tmp_path):
     await store.add_measurements("two", [("temperature", ts, 99, "sensibo")])
     result = await store.query("one", ts - 2, ts + 1, limit=1)
     assert result["truncated"] and len(result["measurements"]) == 1
-    csv = await store.export_csv("one", ts - 2, ts + 1)
-    assert "99" not in csv and "timestamp_utc" in csv
+    exported = await store.export_csv("one", ts - 2, ts + 1)
+    import csv
+    import io
+
+    rows = list(csv.DictReader(io.StringIO(exported)))
+    assert {float(row["value"]) for row in rows} == {22.0, 23.0}
+    assert all(row["timestamp_utc"] for row in rows)

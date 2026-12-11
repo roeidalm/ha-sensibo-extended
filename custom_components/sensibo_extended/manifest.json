@@ -1,7 +1,6 @@
 {
   "domain": "sensibo_extended",
   "name": "Sensibo Extended",
-  "version": "0.1.0",
   "codeowners": [
     "@roeidalm"
   ],
@@ -12,8 +11,9 @@
     "websocket_api"
   ],
   "documentation": "https://github.com/roeidalm/ha-sensibo-extended",
-  "issue_tracker": "https://github.com/roeidalm/ha-sensibo-extended/issues",
   "integration_type": "hub",
   "iot_class": "cloud_push",
-  "requirements": []
+  "issue_tracker": "https://github.com/roeidalm/ha-sensibo-extended/issues",
+  "requirements": [],
+  "version": "0.1.0"
 }
