@@ -1,0 +1,857 @@
+/* Sensibo Extended. Native web component; no external resources or frontend install. */
+export const escapeHtml = (value) =>
+  String(value ?? "").replace(
+    /[&<>"']/g,
+    (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[
+        c
+      ],
+  );
+export const formatValue = (v, digits = 1) =>
+  v == null || !Number.isFinite(Number(v))
+    ? "—"
+    : Number(v).toLocaleString(undefined, { maximumFractionDigits: digits });
+export function chartSegments(rows, width = 800, height = 200) {
+  const data = rows
+    .filter((r) => Number.isFinite(r.ts) && Number.isFinite(r.value))
+    .sort((a, b) => a.ts - b.ts);
+  if (!data.length) return { paths: [], min: null, max: null };
+  const low = Math.min(...data.map((x) => x.value)),
+    high = Math.max(...data.map((x) => x.value));
+  const start = data[0].ts,
+    end = data.at(-1).ts;
+  const gaps = data
+    .slice(1)
+    .map((r, i) => r.ts - data[i].ts)
+    .filter((x) => x > 0)
+    .sort((a, b) => a - b);
+  const cadence = gaps.length ? gaps[Math.floor(gaps.length / 2)] : 60;
+  const threshold = Math.max(cadence * 2.5, 180);
+  const paths = [];
+  let path = "",
+    previous = null;
+  for (const row of data) {
+    const x = 10 + ((row.ts - start) / Math.max(1, end - start)) * (width - 20);
+    const y =
+      height -
+      12 -
+      ((row.value - low) / Math.max(0.1, high - low)) * (height - 24);
+    if (previous !== null && row.ts - previous > threshold) {
+      paths.push(path);
+      path = "";
+    }
+    path += (path ? " L" : "M") + x.toFixed(1) + "," + y.toFixed(1);
+    previous = row.ts;
+  }
+  if (path) paths.push(path);
+  return { paths, min: low, max: high, start, end };
+}
+
+const words = {
+  mode: ["AC mode", "מצב מזגן"],
+  title: ["Sensibo Extended", "Sensibo Extended"],
+  overview: ["Overview", "סקירה"],
+  control: ["Control", "שליטה"],
+  history: ["History", "היסטוריה"],
+  filters: ["Filters", "מסננים"],
+  energy: ["Energy", "אנרגיה"],
+  rules: ["Local rules", "כללים מקומיים"],
+  remote: ["Remote setup", "הגדרת שלט"],
+  assist: ["Assist", "עוזר חכם"],
+  online: ["Connected", "מחובר"],
+  offline: ["Disconnected", "מנותק"],
+  live: ["Live updates", "עדכונים חיים"],
+  poll: ["Checking periodically", "בדיקה תקופתית"],
+  loading: ["Loading…", "טוען…"],
+  refresh: ["Refresh", "רענון"],
+  off: ["Off", "כבוי"],
+  on: ["On", "פועל"],
+  cool: ["Cool", "קירור"],
+  heat: ["Heat", "חימום"],
+  fan: ["Fan only", "אוורור"],
+  dry: ["Dry", "ייבוש"],
+  auto: ["Auto", "אוטומטי"],
+  temperature: ["Temperature", "טמפרטורה"],
+  humidity: ["Humidity", "לחות"],
+  co2: ["CO₂", "פחמן דו־חמצני"],
+  tvoc: ["TVOC", "תרכובות אורגניות"],
+  feelsLike: ["Feels like", "טמפרטורה מורגשת"],
+  pm25: ["PM2.5", "חלקיקים עדינים"],
+  iaq: ["Air quality", "איכות אוויר"],
+  etoh: ["Ethanol", "אתנול"],
+  save: ["Save changes", "שמירת שינויים"],
+  cancel: ["Cancel", "ביטול"],
+  saved: ["Changes saved", "השינויים נשמרו"],
+  error: ["Could not complete the action", "לא ניתן להשלים את הפעולה"],
+  choose: ["Choose", "בחירה"],
+  noDevices: [
+    "Add Sensibo Extended in Settings → Devices & services to get started.",
+    "להתחלה, הוסיפו Sensibo Extended דרך הגדרות ← מכשירים ושירותים.",
+  ],
+  source: ["Source", "מקור"],
+  cloud: ["Sensibo", "Sensibo"],
+  local: ["Local", "מקומי"],
+  estimated: ["Estimated", "הערכה"],
+  measured: ["Power sensor", "חיישן חשמל"],
+  days: ["Days", "ימים"],
+  export: ["Export CSV", "ייצוא CSV"],
+  import: ["Import cloud history", "ייבוא היסטוריה מהענן"],
+  noHistory: [
+    "No readings in this period. Import available history or allow new readings to collect.",
+    "אין מדידות בתקופה זו. אפשר לייבא היסטוריה זמינה או להמתין למדידות חדשות.",
+  ],
+  gap: ["Missing readings are shown as gaps.", "מדידות חסרות מוצגות כפערים."],
+  truncated: [
+    "The result is limited. Choose a shorter period.",
+    "התוצאה מוגבלת. בחרו תקופה קצרה יותר.",
+  ],
+  events: ["Activity", "יומן פעילות"],
+  needsCleaning: ["The AC filter needs cleaning", "מסנן המזגן דורש ניקוי"],
+  filterText: [
+    "After cleaning the filter, reset its usage counter.",
+    "לאחר ניקוי המסנן, אפשר לאפס את מונה השימוש.",
+  ],
+  reset: ["I cleaned the filter", "ניקיתי את המסנן"],
+  resetConfirm: [
+    "Reset the filter counter after cleaning?",
+    "לאפס את מונה המסנן לאחר הניקוי?",
+  ],
+  sinceClean: ["Hours since cleaning", "שעות מאז הניקוי"],
+  interval: ["Cleaning interval (hours)", "מרווח ניקוי בשעות"],
+  lastClean: ["Last cleaned", "ניקוי אחרון"],
+  filterUsage: ["Filter usage", "שימוש במסנן"],
+  localInterval: ["Local fallback interval (hours)", "מרווח מקומי חלופי בשעות"],
+  runtime: ["AC on time", "זמן פקודת הפעלה"],
+  runtimeNote: [
+    "This tracks commanded AC state, not compressor operation.",
+    "הנתון מתאר מצב הפעלה מדווח, ולא את פעולת המדחס.",
+  ],
+  energyNote: [
+    "Choose a power sensor, or enter running power and a tariff to estimate energy and cost.",
+    "בחרו חיישן חשמל, או הזינו הספק ותעריף לחישוב הערכת אנרגיה ועלות.",
+  ],
+  powerSensor: ["Power sensor (W or kW)", "חיישן הספק ב־W או kW"],
+  ratedPower: ["Estimated running power (W)", "הספק מוערך בזמן הפעלה בוואט"],
+  tariff: ["Price per kWh", "מחיר לקוט״ש"],
+  cost: ["Cost", "עלות"],
+  usage: ["Energy use", "צריכת אנרגיה"],
+  target: ["Target temperature", "טמפרטורת יעד"],
+  fanLevel: ["Fan speed", "מהירות מאוורר"],
+  swing: ["Vertical swing", "תנועת תריס אנכית"],
+  horizontalSwing: ["Horizontal swing", "תנועת תריס אופקית"],
+  light: ["AC light", "תאורת המזגן"],
+  timer: ["Timer (minutes)", "טיימר בדקות"],
+  setTimer: ["Start off timer", "התחלת טיימר כיבוי"],
+  cancelTimer: ["Cancel timer", "ביטול טיימר"],
+  sync: ["Correct reported power state", "תיקון מצב ההפעלה המדווח"],
+  syncNote: [
+    "Updates the reported state without sending infrared.",
+    "מעדכן את המצב המדווח בלי לשלוח פקודת אינפרה־אדום.",
+  ],
+  schedule: ["Schedule", "לוח זמנים"],
+  threshold: ["Climate reaction", "תגובה לאקלים"],
+  auto_off: ["Automatic off", "כיבוי אוטומטי"],
+  presence: ["Presence", "נוכחות"],
+  window: ["Open window", "חלון פתוח"],
+  anti_mold: ["Dry after cooling", "ייבוש לאחר קירור"],
+  newRule: ["Add a local rule", "הוספת כלל מקומי"],
+  ruleName: ["Rule name", "שם הכלל"],
+  kind: ["Rule type", "סוג כלל"],
+  minutes: ["Minutes", "דקות"],
+  time: ["Local time", "שעה מקומית"],
+  weekdays: ["Weekdays (0=Monday, 6=Sunday)", "ימי שבוע (0=שני, 6=ראשון)"],
+  metric: ["Measurement", "מדד"],
+  low: ["Lower threshold", "סף תחתון"],
+  high: ["Upper threshold", "סף עליון"],
+  entity: ["Presence or window entity", "ישות נוכחות או חלון"],
+  delete: ["Delete", "מחיקה"],
+  disable: ["Disable", "השבתה"],
+  enable: ["Enable", "הפעלה"],
+  noRules: [
+    "No local rules yet. Add a rule to automate this room.",
+    "עדיין אין כללים מקומיים. הוסיפו כלל כדי להפוך את החדר לאוטומטי.",
+  ],
+  rulesNote: [
+    "Local rules run in Home Assistant. Cloud schedules and Climate React may also be active.",
+    "כללים מקומיים רצים ב־Home Assistant. גם לוחות זמנים ו־Climate React בענן עשויים להיות פעילים.",
+  ],
+  cloudRules: ["Cloud schedules", "לוחות זמנים בענן"],
+  cloudReact: ["Cloud Climate React", "Climate React בענן"],
+  currentRemote: ["Current remote profile", "פרופיל השלט הנוכחי"],
+  remoteIntro: [
+    "Choose a brand or a suggested alternative. Test only when you are near the AC. Cancel restores the previous profile.",
+    "בחרו יצרן או חלופה מומלצת. בדקו כשאתם ליד המזגן. ביטול ישחזר את הפרופיל הקודם.",
+  ],
+  brand: ["AC brand", "יצרן המזגן"],
+  profile: ["Remote profile", "פרופיל שלט"],
+  alternatives: ["Suggested alternatives", "חלופות מומלצות"],
+  tryProfile: ["Try this profile", "בדיקת הפרופיל הזה"],
+  sendTest: ["Send an off command to test", "שליחת פקודת כיבוי לבדיקה"],
+  testConfirm: [
+    "This will send a real OFF command to the AC. Continue?",
+    "תישלח פקודת כיבוי אמיתית למזגן. להמשיך?",
+  ],
+  keepRemote: ["This profile works — keep it", "הפרופיל עובד — שמירה"],
+  restoreRemote: ["Restore previous profile", "שחזור הפרופיל הקודם"],
+  detect: ["Detect my physical remote", "זיהוי השלט הפיזי"],
+  detectInstruction: [
+    "Point your physical remote at Sensibo and press the power button twice.",
+    "כוונו את השלט הפיזי אל Sensibo ולחצו על כפתור ההפעלה פעמיים.",
+  ],
+  checkDetection: ["Check detection", "בדיקת הזיהוי"],
+  testing: ["Temporary profile active", "פרופיל זמני פעיל"],
+  question: [
+    "Ask about this room or saving energy",
+    "שאלה על החדר או על חיסכון באנרגיה",
+  ],
+  ask: ["Ask Assist", "שליחה ל־Assist"],
+  assistNote: [
+    "Uses your configured Home Assistant conversation agent. Recommendations are shown as text; rules are changed only using their controls.",
+    "משתמש בסוכן השיחה המוגדר ב־Home Assistant. ההמלצות מוצגות כטקסט; שינוי כללים נעשה רק דרך מסכי ההגדרה.",
+  ],
+  agent: ["Conversation agent (optional)", "סוכן שיחה, לא חובה"],
+};
+Object.assign(words, {
+  runtime_hours: ["AC on time", "זמן פקודת הפעלה"],
+  energy_kwh: ["Estimated energy", "אנרגיה מוערכת"],
+  measured_energy_kwh: ["Measured energy", "אנרגיה נמדדת"],
+});
+const css = `
+:host{display:block;height:100%;color:var(--primary-text-color,#192c33);background:var(--primary-background-color,#f5f7f8);font:var(--ha-font-body-m-font,16px/1.5 var(--paper-font-body1_-_font-family,Arial,sans-serif));--accent:#087f8c;--muted:var(--secondary-text-color,#596b73);--line:var(--divider-color,#dbe3e6);--surface:var(--card-background-color,#fff)}
+*{box-sizing:border-box}button,input,select,textarea{font:inherit;color:inherit}button,select,input,textarea{border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:10px 13px}button{cursor:pointer;min-height:44px;transition:background .12s}button:hover{background:var(--secondary-background-color,#edf4f5)}button:disabled{opacity:.5;cursor:wait}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:3px solid var(--accent);outline-offset:2px}.primary{background:var(--accent);color:white;border-color:var(--accent)}.primary:hover{background:#096b76}.danger{color:var(--error-color,#b24c33)}.quiet{background:transparent;border-color:transparent}.shell{max-width:1240px;margin:auto;padding:28px 34px 70px}.top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:24px}.top h1{font-size:23px;font-weight:600;margin:0}.status{color:var(--muted);font-size:13px;display:flex;align-items:center;gap:7px}.dot{width:7px;height:7px;border-radius:50%;background:var(--accent)}.dot.offline{background:#b24c33}.rooms{display:flex;gap:10px;overflow:auto;margin-bottom:24px}.room{min-width:180px;text-align:start;display:grid;grid-template-columns:1fr auto;gap:6px 20px;padding:14px 18px;border-radius:12px}.room.active{border:2px solid var(--accent);padding:13px 17px}.room .room-name{font-weight:600}.room .reading{font-size:24px;grid-row:span 2;align-self:center}.room small{color:var(--muted)}.tabs{display:flex;gap:5px;border-bottom:1px solid var(--line);overflow:auto;margin-bottom:30px}.tabs button{border:0;border-radius:0;background:transparent;white-space:nowrap;padding:12px 16px;border-bottom:3px solid transparent}.tabs button[aria-selected=true]{border-color:var(--accent);color:var(--accent);font-weight:600}.layout{display:grid;grid-template-columns:minmax(260px,1fr) minmax(320px,1.2fr);gap:40px}.section{margin-bottom:30px}.section h2,h2{font-size:20px;margin:0 0 18px;font-weight:600}.muted,.hint{color:var(--muted)}.hint{font-size:14px;max-width:70ch;margin:8px 0 18px}.dial{width:230px;height:230px;margin:12px auto 25px;border:9px solid var(--line);border-top-color:var(--accent);border-inline-end-color:var(--accent);border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center}.dial.heat{border-top-color:#b66a1b;border-inline-end-color:#b66a1b}.dial .degree{font-size:62px;font-weight:400;line-height:1.15}.dial small{color:var(--muted)}.stepper{display:flex;justify-content:center;gap:14px;align-items:center}.stepper button{width:54px;font-size:24px}.power{display:flex;gap:10px;justify-content:center;margin-bottom:22px}.modes{display:flex;flex-wrap:wrap;gap:7px;justify-content:center}.modes .selected{border-color:var(--accent);color:var(--accent)}.readings{display:grid;grid-template-columns:1fr 1fr;column-gap:24px}.measure{padding:16px 0;border-bottom:1px solid var(--line);display:flex;flex-direction:column;gap:5px}.measure span{color:var(--muted);font-size:14px}.measure strong{font-size:26px;font-weight:500}.measure small{font-size:14px;font-weight:400;color:var(--muted)}.banner{padding:15px 18px;background:var(--secondary-background-color,#edf4f5);border-inline-start:4px solid var(--accent);margin-bottom:24px;border-radius:0 8px 8px 0}.banner.warn{border-color:#b66a1b}.banner p{margin:5px 0 10px}.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:22px}label{display:flex;flex-direction:column;gap:6px;margin-bottom:16px;font-size:14px}label input,label select,label textarea{width:100%;font-size:16px}form{max-width:650px}textarea{min-height:100px;resize:vertical}.form-grid{display:grid;grid-template-columns:1fr 1fr;gap:0 18px}.actions{display:flex;gap:10px;flex-wrap:wrap}.chart{width:100%;height:230px;overflow:visible;display:block}.chart path{stroke:var(--accent);stroke-width:2;fill:none;vector-effect:non-scaling-stroke}.chart-frame{border-block:1px solid var(--line);padding:20px 0;margin:12px 0}.chart-range{display:flex;justify-content:space-between;color:var(--muted);font-size:13px}.empty{padding:40px 16px;color:var(--muted);text-align:center}.activity{display:grid;gap:0}.event,.rule-row{padding:16px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:18px}.event small,.rule-row small{color:var(--muted);display:block}.event code{font:inherit;font-size:13px;overflow-wrap:anywhere}.rule-row .actions{flex-shrink:0;align-items:center}.rule-row.off{opacity:.65}.stat-list{margin:0 0 25px}.stat-list div{display:flex;justify-content:space-between;gap:30px;padding:14px 0;border-bottom:1px solid var(--line)}.stat-list dt{color:var(--muted)}.stat-list dd{margin:0;font-weight:600}.progress{height:8px;overflow:hidden;border-radius:5px;background:var(--line);margin:18px 0 25px}.progress span{display:block;height:100%;background:var(--accent)}.profile-list{display:flex;flex-wrap:wrap;gap:8px;margin:15px 0 25px}.toast{position:fixed;bottom:28px;inset-inline:24px;max-width:700px;margin:auto;background:var(--primary-text-color,#192c33);color:var(--primary-background-color,#fff);padding:14px 20px;border-radius:8px;z-index:10;white-space:pre-wrap}.answer{white-space:pre-wrap;max-width:75ch;padding:20px 0}.native-settings{display:flex;gap:10px;flex-wrap:wrap;margin-top:28px}a{color:var(--accent)}.switch-row{display:flex;align-items:center;justify-content:space-between;gap:20px;padding:15px 0;border-bottom:1px solid var(--line)}
+@media(max-width:760px){.shell{padding:18px 16px 70px}.top h1{font-size:20px}.top{align-items:start}.layout{grid-template-columns:1fr;gap:30px}.tabs{margin-inline:-16px;padding-inline:5px}.tabs button{padding:12px}.room{min-width:155px}.dial{width:210px;height:210px}.form-grid{grid-template-columns:1fr}.rule-row{flex-direction:column;gap:10px}.toolbar label{flex:1;min-width:130px}.status{font-size:11px}.chart{height:190px}}@media(prefers-reduced-motion:reduce){*{transition:none!important}}`;
+
+export class SensiboExtendedPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this.tab = "overview";
+    this.entries = [];
+    this.selected = null;
+    this.isAdmin = false;
+    this.editing = false;
+    this.busy = false;
+    this.days = 7;
+    this.metric = "temperature";
+    this.hist = null;
+    this.remoteData = null;
+    this.remoteChoice = "";
+    this.brand = "";
+    this.answer = "";
+  }
+  set hass(value) {
+    this._hass = value;
+    this.he = (value?.language || value?.locale?.language || "").startsWith(
+      "he",
+    );
+    if (this.isConnected && !this.started) {
+      this.started = true;
+      this.load();
+    }
+  }
+  get hass() {
+    return this._hass;
+  }
+  connectedCallback() {
+    this.shadowRoot.addEventListener("click", (e) => this.click(e));
+    this.shadowRoot.addEventListener("submit", (e) => this.submit(e));
+    this.shadowRoot.addEventListener("input", () => {
+      this.editing = true;
+    });
+    this.shadowRoot.addEventListener("change", (e) => this.change(e));
+    this.interval = setInterval(() => this.load(true), 10000);
+    if (this.hass && !this.started) {
+      this.started = true;
+      this.load();
+    }
+    this.render();
+  }
+  disconnectedCallback() {
+    clearInterval(this.interval);
+    clearTimeout(this.toastTimer);
+  }
+  t(key) {
+    return words[key]?.[this.he ? 1 : 0] || key;
+  }
+  h(value) {
+    return escapeHtml(value);
+  }
+  get pair() {
+    for (const entry of this.entries) {
+      const device = entry.devices.find((d) => d.id === this.selected);
+      if (device) return { entry, device };
+    }
+    return null;
+  }
+  async load(poll = false) {
+    if (!this.hass || this.fetching) return;
+    this.fetching = true;
+    try {
+      const data = await this.hass.callWS({ type: "sensibo_extended/entries" });
+      this.entries = data.entries;
+      this.isAdmin = data.is_admin;
+      this.selected ||= this.entries[0]?.devices[0]?.id;
+      if (
+        !poll ||
+        (!this.editing && !this.busy && !this.remoteData?.transaction)
+      )
+        this.render();
+    } catch (e) {
+      if (!poll) this.toast(e.message || this.t("error"));
+    } finally {
+      this.fetching = false;
+    }
+  }
+  async req(operation, data = {}, deviceId = this.selected) {
+    const pair = this.pair;
+    if (!pair) throw new Error(this.t("noDevices"));
+    return this.hass.callWS({
+      type: "sensibo_extended/request",
+      entry_id: pair.entry.entry_id,
+      device_id: deviceId,
+      operation,
+      data,
+    });
+  }
+  toast(message) {
+    this.shadowRoot.querySelector(".toast")?.remove();
+    const el = document.createElement("div");
+    el.className = "toast";
+    el.setAttribute("role", "status");
+    el.textContent = String(message);
+    this.shadowRoot.append(el);
+    clearTimeout(this.toastTimer);
+    this.toastTimer = setTimeout(() => el.remove(), 7000);
+  }
+  async action(operation, data = {}) {
+    if (this.busy) return;
+    this.busy = true;
+    this.shadowRoot
+      .querySelectorAll("button[data-op],button[type=submit]")
+      .forEach((b) => (b.disabled = true));
+    try {
+      const result = await this.req(operation, data);
+      this.editing = false;
+      await this.load();
+      this.toast(this.t("saved"));
+      return result;
+    } catch (e) {
+      this.toast(e.message || this.t("error"));
+      throw e;
+    } finally {
+      this.busy = false;
+      this.shadowRoot
+        .querySelectorAll("button")
+        .forEach((b) => (b.disabled = false));
+    }
+  }
+  label(key, input) {
+    return `<label>${this.h(this.t(key))}${input}</label>`;
+  }
+  input(name, value = "", type = "text", extra = "") {
+    return `<input name="${this.h(name)}" type="${type}" value="${this.h(value)}" ${extra}>`;
+  }
+  options(values, selected, translate = false) {
+    return values
+      .map(
+        (v) =>
+          `<option value="${this.h(v)}" ${v === selected ? "selected" : ""}>${this.h(translate ? this.t(v) : v)}</option>`,
+      )
+      .join("");
+  }
+  fmtTime(ts) {
+    return ts
+      ? new Intl.DateTimeFormat(this.he ? "he-IL" : "en-GB", {
+          dateStyle: "medium",
+          timeStyle: "short",
+          timeZone: this.hass?.config?.time_zone,
+        }).format(new Date(ts * 1000))
+      : "—";
+  }
+  render() {
+    const pair = this.pair;
+    const tabs = [
+      "overview",
+      "control",
+      "history",
+      "filters",
+      "energy",
+      "rules",
+      "remote",
+      "assist",
+    ];
+    this.shadowRoot.innerHTML = `<style>${css}</style><main class="shell" dir="${this.he ? "rtl" : "ltr"}"><header class="top"><h1>${this.h(this.t("title"))}</h1><div class="status"><span class="dot ${pair?.device.online ? "" : "offline"}"></span>${this.h(pair ? this.t(pair.entry.stream_connected ? "live" : "poll") : this.t("loading"))}<button class="quiet" data-action="refresh" aria-label="${this.h(this.t("refresh"))}">↻</button></div></header><div class="rooms" aria-label="${this.he ? "מכשירים" : "Devices"}">${this.entries
+      .flatMap((e) => e.devices)
+      .map(
+        (d) =>
+          `<button class="room ${d.id === this.selected ? "active" : ""}" data-device="${this.h(d.id)}"><span class="room-name">${this.h(d.name)}</span><span class="reading">${formatValue(d.measurements.temperature)}°</span><small>${this.h(this.t(d.online ? (d.ac_state.on ? "on" : "off") : "offline"))}</small></button>`,
+      )
+      .join("")}</div>${
+      pair
+        ? `<nav class="tabs" role="tablist">${tabs
+            .filter(
+              (t) => this.isAdmin || !["rules", "remote", "assist"].includes(t),
+            )
+            .map(
+              (t) =>
+                `<button role="tab" aria-selected="${this.tab === t}" data-tab="${t}">${this.h(this.t(t))}</button>`,
+            )
+            .join(
+              "",
+            )}</nav>${pair.entry.read_only ? `<aside class="banner">${this.he ? "החיבור פועל במצב צפייה. שינוי הגדרות ושליחת פקודות מושבתים." : "This connection is in observation mode. Settings changes and device commands are disabled."}</aside>` : ""}<div role="tabpanel">${this.content(pair.device, pair.entry)}</div>`
+        : `<p class="empty">${this.h(this.t("noDevices"))}</p>`
+    }</main>`;
+  }
+  content(d, entry) {
+    switch (this.tab) {
+      case "overview":
+        return this.overview(d);
+      case "control":
+        return this.controls(d);
+      case "history":
+        return this.historyView();
+      case "filters":
+        return this.filtersView(d);
+      case "energy":
+        return this.energyView(d);
+      case "rules":
+        return this.rulesView(d, entry);
+      case "remote":
+        return this.remoteView(d);
+      case "assist":
+        return this.assistView(d);
+    }
+    return "";
+  }
+  maintenance(d) {
+    return d.filter.required
+      ? `<aside class="banner warn"><strong>${this.h(this.t("needsCleaning"))}</strong><p>${this.h(this.t("filterText"))}</p><button data-tab="filters">${this.h(this.t("filters"))}</button></aside>`
+      : "";
+  }
+  overview(d) {
+    return `${this.maintenance(d)}<div class="layout"><section>${this.climate(d)}</section><section><h2>${this.h(d.name)}</h2><div class="readings">${[
+      "temperature",
+      "humidity",
+      "co2",
+      "tvoc",
+      "feelsLike",
+      "pm25",
+      "etoh",
+      "iaq",
+    ]
+      .filter((k) => d.measurements[k] != null)
+      .map(
+        (k) =>
+          `<div class="measure"><span>${this.h(this.t(k))}</span><strong>${formatValue(d.measurements[k])} <small>${this.h({ temperature: "°C", humidity: "%", co2: "ppm", tvoc: "ppb", feelsLike: "°C", pm25: "µg/m³", etoh: "ppm" }[k] || "")}</small></strong></div>`,
+      )
+      .join(
+        "",
+      )}</div><p class="hint">${this.fmtTime(d.measurement_time)}</p><dl class="stat-list"><div><dt>${this.h(this.t("currentRemote"))}</dt><dd>${this.h(d.remote_flavor || "—")}</dd></div><div><dt>${this.h(this.t("runtime"))}</dt><dd>${formatValue((d.local.runtime_seconds || 0) / 3600)} h</dd></div></dl><p class="hint">${this.h(this.t("runtimeNote"))}</p></section></div>`;
+  }
+  climate(d) {
+    const state = d.ac_state;
+    return `<div class="dial ${state.mode === "heat" ? "heat" : ""}"><small>${this.h(this.t("target"))}</small><div class="degree">${formatValue(state.targetTemperature, 0)}<small>°${this.h(state.temperatureUnit || "C")}</small></div><small>${this.h(this.t(state.on ? state.mode : "off"))}</small></div><div class="stepper"><button data-action="temperature" data-direction="-1" aria-label="${this.he ? "הורדת טמפרטורה" : "Decrease temperature"}">−</button><button class="${state.on ? "primary" : ""}" data-op="power">${this.h(this.t(state.on ? "off" : "on"))}</button><button data-action="temperature" data-direction="1" aria-label="${this.he ? "העלאת טמפרטורה" : "Increase temperature"}">+</button></div><div class="modes" style="margin-top:20px">${Object.keys(
+      d.capabilities.modes || {},
+    )
+      .map(
+        (m) =>
+          `<button data-mode="${this.h(m)}" class="${state.on && state.mode === m ? "selected" : ""}">${this.h(this.t(m))}</button>`,
+      )
+      .join("")}</div>`;
+  }
+  controls(d) {
+    const state = d.ac_state,
+      cap = d.capabilities.modes?.[state.mode] || {};
+    return `<div class="layout"><section>${this.climate(d)}</section><section><form data-form="controls"><div class="form-grid">${Object.entries(
+      {
+        fanLevel: cap.fanLevels,
+        swing: cap.swing,
+        horizontalSwing: cap.horizontalSwing,
+        light: cap.light,
+      },
+    )
+      .filter(([, v]) => v?.length)
+      .map(([k, v]) =>
+        this.label(
+          k,
+          `<select name="${k}">${this.options(v, state[k])}</select>`,
+        ),
+      )
+      .join(
+        "",
+      )}</div><button class="primary" type="submit">${this.h(this.t("save"))}</button></form><hr style="border:0;border-top:1px solid var(--line);margin:28px 0"><form data-form="timer">${this.label("timer", this.input("minutes", 30, "number", 'min="1" max="1440" required'))}<div class="actions"><button type="submit">${this.h(this.t("setTimer"))}</button>${d.timer ? `<button type="button" data-action="cancel-timer">${this.h(this.t("cancelTimer"))}</button>` : ""}</div></form><p class="hint">${this.h(this.t("syncNote"))}</p><button data-action="assume">${this.h(this.t("sync"))}</button><div class="native-settings"><a href="/config/integrations/integration/sensibo_extended">${this.he ? "כיול והגדרות המכשיר" : "Calibration and device settings"}</a></div></section></div>`;
+  }
+  historyView() {
+    const metrics = [
+      "temperature",
+      "humidity",
+      "co2",
+      "tvoc",
+      "feelsLike",
+      "pm25",
+      "etoh",
+      "iaq",
+      "runtime_hours",
+      "energy_kwh",
+      "measured_energy_kwh",
+    ];
+    let body = `<div class="toolbar">${this.label("days", `<select data-select="days">${this.options([1, 7, 30, 90, 365].map(String), String(this.days))}</select>`)}${this.label("metric", `<select data-select="metric">${this.options(metrics, this.metric, true)}</select>`)}<button data-action="export">${this.h(this.t("export"))}</button>${this.isAdmin ? `<button data-action="import">${this.h(this.t("import"))}</button>` : ""}</div>`;
+    if (!this.hist)
+      return body + `<p class="empty">${this.h(this.t("loading"))}</p>`;
+    const rows = this.hist.measurements.filter((r) => r.metric === this.metric),
+      chart = chartSegments(rows);
+    body += rows.length
+      ? `<div class="chart-frame"><div class="chart-range"><span>${formatValue(chart.max)}</span><span>${this.h(this.t(this.metric))}</span></div><svg class="chart" viewBox="0 0 800 200" preserveAspectRatio="none" role="img" aria-label="${this.h(this.t(this.metric))}">${chart.paths.map((p) => `<path d="${p}"></path>`).join("")}</svg><div class="chart-range"><span>${this.fmtTime(chart.start)}</span><span>${this.fmtTime(chart.end)}</span></div></div><p class="hint">${this.h(this.t("gap"))}</p>`
+      : `<p class="empty">${this.h(this.t("noHistory"))}</p>`;
+    if (this.hist.truncated)
+      body += `<p class="banner warn">${this.h(this.t("truncated"))}</p>`;
+    return (
+      body +
+      `<h2>${this.h(this.t("events"))}</h2><div class="activity">${this.hist.events
+        .map(
+          (e) =>
+            `<div class="event"><div><strong>${this.h(this.eventName(e))}</strong><small>${this.h(e.source)}</small>${
+              e.details?.acState
+                ? `<code>${this.h(
+                    Object.entries(e.details.acState)
+                      .map(
+                        ([k, v]) =>
+                          `${this.t(k)}: ${typeof v === "boolean" ? this.t(v ? "on" : "off") : this.t(v)}`,
+                      )
+                      .join(" · "),
+                  )}</code>`
+                : ""
+            }</div><small>${this.fmtTime(e.ts)}</small></div>`,
+        )
+        .join("")}</div>`
+    );
+  }
+  eventName(e) {
+    return (
+      {
+        1000000: this.he ? "שינוי מצב מזגן" : "AC state changed",
+        1010000: this.he ? "החלפת שלט" : "Remote changed",
+        command: this.he ? "פקודה נשלחה" : "Command sent",
+        state_changed: this.he ? "שינוי חיצוני" : "External change",
+        filter_reset: this.he ? "מונה המסנן אופס" : "Filter counter reset",
+        command_failed: this.he ? "הפקודה לא אושרה" : "Command not confirmed",
+      }[e.kind] || e.kind
+    );
+  }
+  filtersView(d) {
+    const f = d.filter;
+    return `${this.maintenance(d)}<div class="layout"><section><h2>${this.h(this.t("filterUsage"))}</h2><div class="progress"><span style="width:${Math.max(0, Math.min(100, f.percent || 0))}%"></span></div><dl class="stat-list">${[
+      ["sinceClean", formatValue(f.hours) + " h"],
+      ["interval", formatValue(f.threshold_hours) + " h"],
+      ["lastClean", this.fmtTime(f.last_cleaned)],
+      ["source", this.t(f.source === "sensibo" ? "cloud" : "estimated")],
+    ]
+      .map(
+        ([k, v]) =>
+          `<div><dt>${this.h(this.t(k))}</dt><dd>${this.h(v)}</dd></div>`,
+      )
+      .join(
+        "",
+      )}</dl>${this.isAdmin ? `<button class="primary" data-action="reset-filter">${this.h(this.t("reset"))}</button>` : ""}</section><section>${this.isAdmin ? `<form data-form="filter">${this.label("localInterval", this.input("filter_hours", d.local.filter_hours ?? "", "number", 'min="1" max="100000" required'))}<p class="hint">${this.he ? "המרווח המקומי משמש כשנתוני המסנן אינם זמינים בענן." : "The local interval is used when cloud filter data is unavailable."}</p><button type="submit">${this.h(this.t("save"))}</button></form>` : ""}</section></div>`;
+  }
+  energyView(d) {
+    const local = {
+      ...d.local,
+      energy_kwh: d.local.power_entity
+        ? d.local.measured_energy_kwh
+        : d.local.energy_kwh,
+    };
+    return `<div class="layout"><section><h2>${this.h(this.t("usage"))}</h2><dl class="stat-list"><div><dt>${this.h(this.t("usage"))}</dt><dd>${formatValue(local.energy_kwh, 3)} kWh</dd></div><div><dt>${this.h(this.t("cost"))}</dt><dd>${local.energy_kwh != null && local.tariff != null ? formatValue(local.energy_kwh * local.tariff, 2) : "—"} ${this.h(this.hass?.config?.currency || "")}</dd></div><div><dt>${this.h(this.t("source"))}</dt><dd>${this.h(this.t(local.power_entity ? "measured" : "estimated"))}</dd></div><div><dt>${this.h(this.t("runtime"))}</dt><dd>${formatValue((local.runtime_seconds || 0) / 3600)} h</dd></div></dl><p class="hint">${this.h(this.t("runtimeNote"))}</p></section><section><p class="hint">${this.h(this.t("energyNote"))}</p>${this.isAdmin ? `<form data-form="energy">${this.label("powerSensor", this.input("power_entity", local.power_entity || "", "text", 'placeholder="sensor.ac_power"'))}${this.label("ratedPower", this.input("rated_watts", local.rated_watts ?? "", "number", 'min="0" max="100000"'))}${this.label("tariff", this.input("tariff", local.tariff ?? "", "number", 'min="0" max="10000" step="0.001"'))}<button type="submit" class="primary">${this.h(this.t("save"))}</button></form>` : ""}</section></div>`;
+  }
+  rulesView(d, entry) {
+    const rules = entry.rules.filter((r) => r.device_id === d.id);
+    const kind = this.ruleKind || "schedule";
+    return `<p class="hint">${this.h(this.t("rulesNote"))}</p>${d.schedules.length || d.cloud_react?.enabled ? `<aside class="banner warn">${this.h(this.t("cloudRules"))}: ${d.schedules.length} · ${this.h(this.t("cloudReact"))}: ${this.h(this.t(d.cloud_react?.enabled ? "on" : "off"))}</aside>` : ""}<div class="section">${rules.length ? rules.map((r) => `<div class="rule-row ${r.enabled ? "" : "off"}"><div><strong>${this.h(r.name)}</strong><small>${this.h(this.t(r.kind))} ${r.time ? this.h(r.time) : r.minutes ? formatValue(r.minutes) + " " + this.h(this.t("minutes")) : ""}</small>${entry.rule_errors?.[r.id] ? `<small class="danger">${this.h(entry.rule_errors[r.id])}</small>` : ""}</div><div class="actions"><button data-toggle-rule="${this.h(r.id)}">${this.h(this.t(r.enabled ? "disable" : "enable"))}</button><button class="quiet danger" data-delete-rule="${this.h(r.id)}">${this.h(this.t("delete"))}</button></div></div>`).join("") : `<p>${this.h(this.t("noRules"))}</p>`}</div><h2>${this.h(this.t("newRule"))}</h2><form data-form="rule">${this.label("ruleName", this.input("name", "", "text", 'required maxlength="100"'))}${this.label("kind", `<select data-select="rule-kind" name="kind">${this.options(["schedule", "threshold", "auto_off", "presence", "window", "anti_mold"], kind, true)}</select>`)}<div class="form-grid">${kind === "schedule" ? this.label("time", this.input("time", "08:00", "time", "required")) + this.label("weekdays", this.input("weekdays", "0,1,2,3,4,5,6")) : ""}${kind === "threshold" ? this.label("metric", `<select name="metric">${this.options(["temperature", "humidity", "feelsLike", "co2", "tvoc"], "temperature", true)}</select>`) + this.label("low", this.input("low", 20, "number", 'step="any" required')) + this.label("high", this.input("high", 26, "number", 'step="any" required')) : ""}${["auto_off", "anti_mold"].includes(kind) ? this.label("minutes", this.input("minutes", kind === "anti_mold" ? 10 : 30, "number", 'min="1" max="1440" required')) : ""}${["presence", "window"].includes(kind) ? this.label("entity", this.input("entity_id", "", "text", 'required placeholder="binary_sensor.window"')) : ""}${["schedule", "presence"].includes(kind) ? this.label("mode", `<select name="mode"><option value="on">${this.h(this.t("on"))}</option>${this.options(["off", ...Object.keys(d.capabilities.modes || {})], "", true)}</select>`) : ""}</div><button type="submit" class="primary">${this.h(this.t("save"))}</button></form>`;
+  }
+  remoteView(d) {
+    const r = this.remoteData;
+    let body = `<h2>${this.h(this.t("currentRemote"))}: ${this.h(d.remote_flavor || "—")}</h2><p class="hint">${this.h(this.t("remoteIntro"))}</p>`;
+    if (!r) return body + `<p>${this.h(this.t("loading"))}</p>`;
+    if (r.transaction) {
+      return (
+        body +
+        `<aside class="banner"><strong>${this.h(this.t("testing"))}: ${this.h(r.transaction.candidate || r.transaction.original)}</strong></aside><div class="actions"><button data-action="remote-test">${this.h(this.t("sendTest"))}</button><button class="primary" data-action="remote-commit">${this.h(this.t("keepRemote"))}</button><button data-action="remote-cancel">${this.h(this.t("restoreRemote"))}</button></div>${r.transaction.recognition_id ? `<p>${this.h(this.t("detectInstruction"))}</p><button data-action="detect-poll">${this.h(this.t("checkDetection"))}</button>` : ""}`
+      );
+    }
+    const profiles = this.brand ? r.catalog.brands?.[this.brand] || [] : [];
+    return (
+      body +
+      `<h3>${this.h(this.t("alternatives"))}</h3><div class="profile-list">${r.alternatives.map((a) => `<button data-profile="${this.h(a.name)}">${this.h(a.name)}</button>`).join("")}</div><form data-form="remote">${this.label("brand", `<select data-select="brand"><option value="">${this.h(this.t("choose"))}</option>${this.options(Object.keys(r.catalog.brands || {}).sort(), this.brand)}</select>`)}${this.label("profile", `<select name="profile" required><option value="">${this.h(this.t("choose"))}</option>${this.options(profiles, this.remoteChoice)}</select>`)}<button class="primary" type="submit">${this.h(this.t("tryProfile"))}</button></form><div class="native-settings"><button data-action="detect">${this.h(this.t("detect"))}</button></div>`
+    );
+  }
+  assistView(d) {
+    return `<p class="hint">${this.h(this.t("assistNote"))}</p><form data-form="assist">${this.label("question", `<textarea name="question" required maxlength="2000">${this.h(this.assistQuestion || "")}</textarea>`)}<button class="primary" type="submit">${this.h(this.t("ask"))}</button></form><div class="answer" role="status">${this.h(this.answer)}</div><form data-form="agent">${this.label("agent", this.input("agent_id", d.local.agent_id || "", "text", 'placeholder="conversation.home_assistant"'))}<button type="submit">${this.h(this.t("save"))}</button></form>`;
+  }
+  async historyLoad() {
+    const now = Date.now() / 1000;
+    try {
+      this.hist = await this.req("history", {
+        start: now - this.days * 86400,
+        end: now + 1,
+        metric: this.metric,
+      });
+      this.editing = false;
+      this.render();
+    } catch (e) {
+      this.toast(e.message || this.t("error"));
+    }
+  }
+  async remoteLoad() {
+    try {
+      this.remoteData = await this.req("remotes");
+      this.render();
+    } catch (e) {
+      this.toast(e.message || this.t("error"));
+    }
+  }
+  async click(event) {
+    const button = event.target.closest("button");
+    if (!button || button.disabled) return;
+    try {
+      if (button.dataset.device) {
+        this.selected = button.dataset.device;
+        this.hist = null;
+        this.remoteData = null;
+        this.editing = false;
+        this.render();
+        if (this.tab === "history") await this.historyLoad();
+        if (this.tab === "remote") await this.remoteLoad();
+        return;
+      }
+      if (button.dataset.tab) {
+        this.tab = button.dataset.tab;
+        this.editing = false;
+        this.render();
+        if (this.tab === "history") await this.historyLoad();
+        if (this.tab === "remote") await this.remoteLoad();
+        return;
+      }
+      if (button.dataset.mode) {
+        await this.action("set_state", {
+          state: { on: true, mode: button.dataset.mode },
+        });
+        return;
+      }
+      if (button.dataset.profile) {
+        await this.tryRemote(button.dataset.profile);
+        return;
+      }
+      if (button.dataset.toggleRule) {
+        const rule = this.pair.entry.rules.find(
+          (r) => r.id === button.dataset.toggleRule,
+        );
+        await this.action("rule_save", { ...rule, enabled: !rule.enabled });
+        return;
+      }
+      if (button.dataset.deleteRule) {
+        await this.action("rule_delete", {
+          rule_id: button.dataset.deleteRule,
+        });
+        return;
+      }
+      if (button.dataset.op === "power") {
+        await this.action("set_state", {
+          state: { on: !this.pair.device.ac_state.on },
+        });
+        return;
+      }
+      switch (button.dataset.action) {
+        case "refresh":
+          this.editing = false;
+          await this.action("refresh");
+          break;
+        case "temperature": {
+          const d = this.pair.device,
+            state = d.ac_state;
+          const values =
+            d.capabilities.modes?.[state.mode]?.temperatures?.[
+              state.temperatureUnit || "C"
+            ]?.values || [];
+          const sorted = [...values].sort((a, b) => a - b);
+          let i = sorted.indexOf(state.targetTemperature);
+          if (i < 0) i = 0;
+          const value =
+            sorted[
+              Math.max(
+                0,
+                Math.min(
+                  sorted.length - 1,
+                  i + Number(button.dataset.direction),
+                ),
+              )
+            ];
+          if (value != null)
+            await this.action("set_state", {
+              state: { targetTemperature: value },
+            });
+          break;
+        }
+        case "cancel-timer":
+          await this.action("timer", { minutes: null });
+          break;
+        case "assume":
+          if (confirm(this.t("syncNote")))
+            await this.action("assume_state", {
+              on: !this.pair.device.ac_state.on,
+            });
+          break;
+        case "reset-filter":
+          if (confirm(this.t("resetConfirm")))
+            await this.action("reset_filter");
+          break;
+        case "import":
+          await this.action("import_history", { days: this.days });
+          await this.historyLoad();
+          break;
+        case "export": {
+          const now = Date.now() / 1000;
+          const result = await this.req("export", {
+            start: now - this.days * 86400,
+            end: now + 1,
+            metric: this.metric,
+          });
+          const blob = new Blob(["\ufeff", result.csv], {
+            type: "text/csv;charset=utf-8;",
+          });
+          const url = URL.createObjectURL(blob);
+          const link = document.createElement("a");
+          link.href = url;
+          link.download = "sensibo-history.csv";
+          link.click();
+          URL.revokeObjectURL(url);
+          break;
+        }
+        case "remote-test":
+          if (confirm(this.t("testConfirm")))
+            await this.action("remote_test", { state: { on: false } });
+          await this.remoteLoad();
+          break;
+        case "remote-commit":
+          await this.action("remote_commit");
+          await this.remoteLoad();
+          break;
+        case "remote-cancel":
+          await this.action("remote_cancel");
+          await this.remoteLoad();
+          break;
+        case "detect":
+          await this.action("remote_detect_start");
+          await this.remoteLoad();
+          break;
+        case "detect-poll":
+          await this.action("remote_detect_poll");
+          await this.remoteLoad();
+          break;
+      }
+    } catch {
+      /* action() already presents transport errors */
+    }
+  }
+  async tryRemote(profile) {
+    try {
+      await this.action("remote_begin");
+      await this.action("remote_apply", { profile });
+    } finally {
+      await this.remoteLoad();
+    }
+  }
+  change(event) {
+    const select = event.target;
+    if (select.dataset.select === "days") {
+      this.days = Number(select.value);
+      this.hist = null;
+      this.historyLoad();
+    } else if (select.dataset.select === "metric") {
+      this.metric = select.value;
+      this.hist = null;
+      this.historyLoad();
+    } else if (select.dataset.select === "brand") {
+      this.brand = select.value;
+      this.editing = false;
+      this.render();
+    } else if (select.dataset.select === "rule-kind") {
+      this.ruleKind = select.value;
+      this.editing = false;
+      this.render();
+    } else this.editing = true;
+  }
+  async submit(event) {
+    event.preventDefault();
+    const form = event.target;
+    const data = Object.fromEntries(new FormData(form));
+    try {
+      switch (form.dataset.form) {
+        case "controls":
+          await this.action("set_state", { state: data });
+          break;
+        case "timer":
+          await this.action("timer", { minutes: Number(data.minutes) });
+          break;
+        case "filter":
+          await this.action("settings", {
+            filter_hours: Number(data.filter_hours),
+          });
+          break;
+        case "energy":
+          await this.action("settings", {
+            power_entity: data.power_entity || null,
+            rated_watts:
+              data.rated_watts === "" ? null : Number(data.rated_watts),
+            tariff: data.tariff === "" ? null : Number(data.tariff),
+          });
+          break;
+        case "agent":
+          await this.action("settings", { agent_id: data.agent_id || null });
+          break;
+        case "rule": {
+          const rule = { name: data.name, kind: data.kind, enabled: true };
+          if (data.minutes) rule.minutes = Number(data.minutes);
+          if (data.time) {
+            rule.time = data.time;
+            rule.weekdays = data.weekdays.split(",").map(Number);
+          }
+          if (data.entity_id) rule.entity_id = data.entity_id;
+          if (data.metric) {
+            rule.metric = data.metric;
+            rule.low = Number(data.low);
+            rule.high = Number(data.high);
+          }
+          if (data.mode)
+            rule.state =
+              data.mode === "off"
+                ? { on: false }
+                : data.mode === "on"
+                  ? { on: true }
+                  : { on: true, mode: data.mode };
+          await this.action("rule_save", rule);
+          break;
+        }
+        case "remote":
+          await this.tryRemote(data.profile);
+          break;
+        case "assist": {
+          this.assistQuestion = data.question;
+          const response = await this.action("assist", {
+            question: data.question,
+            language: this.he ? "he" : "en",
+          });
+          this.answer =
+            response?.response?.speech?.plain?.speech ||
+            response?.response?.speech?.ssml?.speech ||
+            "";
+          this.render();
+          break;
+        }
+      }
+    } catch {
+      /* action() displays actionable errors */
+    }
+  }
+}
+if (!customElements.get("sensibo-extended-panel"))
+  customElements.define("sensibo-extended-panel", SensiboExtendedPanel);

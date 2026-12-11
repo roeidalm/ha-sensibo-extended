@@ -1,0 +1,270 @@
+"""Account coordinator, stream lifecycle, counters and persistent local rules."""
+
+from __future__ import annotations
+
+import asyncio
+import logging
+import random
+import time
+from contextlib import suppress
+from datetime import timedelta
+
+from homeassistant.config_entries import ConfigEntry
+from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
+from homeassistant.helpers.event import async_track_state_change_event, async_track_time_interval
+from homeassistant.helpers.storage import Store
+from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
+
+from .api import AuthenticationError, SensiboClient, SensiboError
+from .const import DOMAIN, MEASUREMENT_KEYS
+from .history import HistoryStore
+from .models import public_device, timestamp, validate_state
+from .rules import RuleEngine
+
+LOGGER = logging.getLogger(__name__)
+
+
+class SensiboCoordinator(DataUpdateCoordinator[dict]):
+    def __init__(self, hass: HomeAssistant, entry: ConfigEntry, client: SensiboClient) -> None:
+        super().__init__(hass, LOGGER, config_entry=entry, name=DOMAIN, update_interval=timedelta(seconds=60))
+        self.entry = entry
+        self.client = client
+        self.stream_connected = False
+        self._stream_task = None
+        self._last_full = 0.0
+        self._last_tick = time.time()
+        self._locks: dict[str, asyncio.Lock] = {}
+        self._expected: dict[str, dict] = {}
+        self._tick_lock = asyncio.Lock()
+        self.store = Store(hass, 1, f"{DOMAIN}.{entry.entry_id}")
+        self.state = {"devices": {}, "rules": {}}
+        self.rules = RuleEngine()
+        self.history = HistoryStore(
+            hass.config.path(f"{DOMAIN}/{entry.entry_id}.sqlite3"), entry.options.get("retention_days", 365)
+        )
+        self.import_status: dict = {}
+        self.remote_transactions: dict = {}
+
+    async def initialize(self) -> None:
+        self.state = await self.store.async_load() or {"devices": {}, "rules": {}}
+        self.rules = RuleEngine(self.state.setdefault("rules", {}))
+        self.remote_transactions = self.state.setdefault("remote_transactions", {})
+        await self.history.initialize()
+
+    async def _async_update_data(self) -> dict:
+        if self.stream_connected and time.monotonic() - self._last_full < 900 and self.data is not None:
+            return self.data
+        try:
+            result = {p["id"]: p for p in await self.client.devices()}
+            await self.ingest(result)
+            self._last_full = time.monotonic()
+            return result
+        except AuthenticationError as error:
+            raise ConfigEntryAuthFailed(str(error)) from error
+        except SensiboError as error:
+            raise UpdateFailed(str(error)) from error
+
+    async def ingest(self, devices: dict) -> None:
+        previous = self.data or {}
+        for device_id, device in devices.items():
+            current = device.get("acState") or {}
+            old = (previous.get(device_id) or {}).get("acState") or {}
+            if old and current != old:
+                expected = self._expected.get(device_id)
+                if (
+                    expected
+                    and all(current.get(k) == v for k, v in expected["state"].items())
+                    and expected["until"] >= time.time()
+                ):
+                    self._expected.pop(device_id, None)
+                else:
+                    self.rules.manual(device_id)
+                    await self.history.add_event(device_id, "state_changed", "external", {"acState": current})
+            measurements = device.get("measurements") or {}
+            ts = timestamp(measurements.get("time"))
+            if ts is not None:
+                await self.history.add_measurements(
+                    device_id, [(k, ts, measurements[k], "sensibo") for k in MEASUREMENT_KEYS if measurements.get(k) is not None]
+                )
+        self.state["rules"] = self.rules.state
+        self.store.async_delay_save(lambda: self.state, 10)
+
+    async def start(self) -> None:
+        self._stream_task = self.entry.async_create_background_task(self.hass, self._stream_loop(), f"{DOMAIN} SSE")
+        self.entry.async_on_unload(async_track_time_interval(self.hass, self._tick, timedelta(seconds=30)))
+        self._listen_external()
+        self.entry.async_create_background_task(self.hass, self.import_history(7), f"{DOMAIN} initial history")
+
+    def _listen_external(self) -> None:
+        if remove := getattr(self, "_external_remove", None):
+            remove()
+        entity_ids = {r["entity_id"] for r in self.rules.state["rules"] if r.get("entity_id")}
+        entity_ids.update(s["power_entity"] for s in self.state["devices"].values() if s.get("power_entity"))
+        self._external_remove = async_track_state_change_event(self.hass, list(entity_ids), self._tick) if entity_ids else None
+
+    async def _stream_loop(self) -> None:
+        delay = 2.0
+        while True:
+            try:
+                async for event, payload in self.client.stream():
+                    if event == "resync":
+                        break
+                    if event == "hello":
+                        self.stream_connected = True
+                        self._last_full = 0
+                        await self.async_refresh()
+                        delay = 2
+                    elif event == "measurements" and payload.get("id") in (self.data or {}):
+                        devices = dict(self.data)
+                        device = dict(devices[payload["id"]])
+                        device["measurements"] = {**(device.get("measurements") or {}), **payload.get("measurements", {})}
+                        devices[payload["id"]] = device
+                        await self.ingest(devices)
+                        self.async_set_updated_data(devices)
+                    elif event == "changed" and payload.get("id") in (self.data or {}):
+                        devices = dict(self.data)
+                        devices[payload["id"]] = await self.client.device(payload["id"])
+                        await self.ingest(devices)
+                        self.async_set_updated_data(devices)
+                    elif event == "changed" and payload.get("podId"):
+                        self._last_full = 0
+                        await self.async_request_refresh()
+            except AuthenticationError:
+                self.entry.async_start_reauth(self.hass)
+                return
+            except SensiboError, OSError, TimeoutError, ValueError, aiohttp_error_types():
+                pass
+            finally:
+                self.stream_connected = False
+                self.async_update_listeners()
+            await asyncio.sleep(max(delay + random.uniform(0, 1), self.client.retry_at - time.monotonic()))
+            delay = min(delay * 2, 300)
+
+    async def refresh_device(self, device_id: str) -> None:
+        devices = dict(self.data)
+        devices[device_id] = await self.client.device(device_id)
+        await self.ingest(devices)
+        self.async_set_updated_data(devices)
+
+    async def command(self, device_id: str, state: dict, *, source: str = "manual", generation: int | None = None) -> None:
+        async with self._locks.setdefault(device_id, asyncio.Lock()):
+            if device_id not in self.data:
+                raise HomeAssistantError("Device is no longer in this account")
+            if generation is not None and generation != self.rules.state["generation"].get(device_id, 0):
+                return
+            try:
+                state = validate_state(self.data[device_id], state)
+                if source == "manual":
+                    self.rules.manual(device_id)
+                # Save cancellation/fired decisions before a network write.
+                await self.save()
+                self._expected[device_id] = {"state": state, "until": time.time() + 45}
+                await self.client.set_state(device_id, state)
+                await self.history.add_event(device_id, "command", source, {"acState": state})
+                await self.refresh_device(device_id)
+            except (SensiboError, ValueError) as error:
+                await self.history.add_event(device_id, "command_failed", source, {"error": type(error).__name__})
+                raise HomeAssistantError(str(error)) from error
+
+    async def _tick(self, _event=None) -> None:
+        if self._tick_lock.locked() or not self.data:
+            return
+        async with self._tick_lock:
+            now = time.time()
+            elapsed = min(max(0, now - self._last_tick), 90)
+            self._last_tick = now
+            external = {s.entity_id: s.state for s in self.hass.states.async_all()}
+            for device_id, device in self.data.items():
+                local = self.state["devices"].setdefault(device_id, {})
+                if self.rules._fresh(device, now) and (device.get("acState") or {}).get("on"):
+                    local["runtime_seconds"] = local.get("runtime_seconds", 0) + elapsed
+                    local["filter_seconds"] = local.get("filter_seconds", 0) + elapsed
+                    power = None
+                    if entity_id := local.get("power_entity"):
+                        entity = self.hass.states.get(entity_id)
+                        if (
+                            entity
+                            and (now - entity.last_updated.timestamp()) <= 300
+                            and entity.attributes.get("unit_of_measurement") in {"W", "kW"}
+                        ):
+                            with suppress(ValueError, TypeError):
+                                power = float(entity.state) * (1000 if entity.attributes["unit_of_measurement"] == "kW" else 1)
+                    elif local.get("rated_watts") is not None:
+                        power = local["rated_watts"]
+                    if power is not None and 0 <= power <= 100000:
+                        energy_key = "measured_energy_kwh" if local.get("power_entity") else "energy_kwh"
+                        local[energy_key] = local.get(energy_key, 0) + power * elapsed / 3600000
+                derived = [("runtime_hours", now, local.get("runtime_seconds", 0) / 3600, "local")]
+                for key in ("energy_kwh", "measured_energy_kwh"):
+                    if key in local:
+                        derived.append((key, now, local[key], "measured" if key == "measured_energy_kwh" else "estimated"))
+                await self.history.add_measurements(device_id, derived)
+            commands = (
+                []
+                if self.client.read_only or not self.last_update_success
+                else self.rules.tick(self.data, external, dt_util.now(), now)
+            )
+            await self.save()
+            for command in commands:
+                try:
+                    await self.command(
+                        command["device_id"], command["state"], source="local_rule", generation=command.get("generation")
+                    )
+                except HomeAssistantError as error:
+                    self.state.setdefault("rule_errors", {})[command["rule_id"]] = str(error)
+            self.async_update_listeners()
+
+    async def save(self) -> None:
+        self.state["rules"] = self.rules.state
+        await self.store.async_save(self.state)
+
+    def snapshot(self, allowed_ids: set[str] | None = None) -> dict:
+        return {
+            "entry_id": self.entry.entry_id,
+            "read_only": self.client.read_only,
+            "stream_connected": self.stream_connected,
+            "devices": [
+                public_device(p, self.state["devices"].get(d))
+                for d, p in (self.data or {}).items()
+                if allowed_ids is None or d in allowed_ids
+            ],
+            "rules": [r for r in self.rules.state["rules"] if allowed_ids is None or r["device_id"] in allowed_ids],
+            "rule_errors": self.state.get("rule_errors", {}),
+            "import": self.import_status,
+        }
+
+    async def import_history(self, days: int = 7, device_id: str | None = None) -> dict:
+        if self.import_status.get("running"):
+            return self.import_status
+        days = max(1, min(int(days), self.history.retention_days, 365))
+        self.import_status = {"running": True, "days": days, "samples": 0}
+        try:
+            for device in [device_id] if device_id else list(self.data):
+                measurements = await self.client.history(device, days)
+                events = await self.client.events(device, days)
+                self.import_status["samples"] += await self.history.import_cloud(device, measurements, events)
+            await self.history.prune()
+            self.import_status["last_import"] = time.time()
+        except SensiboError as error:
+            self.import_status["error"] = str(error)
+        finally:
+            self.import_status["running"] = False
+            self.async_update_listeners()
+        return self.import_status
+
+    async def stop(self) -> None:
+        if self._stream_task:
+            self._stream_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._stream_task
+        if getattr(self, "_external_remove", None):
+            self._external_remove()
+        await self.save()
+
+
+def aiohttp_error_types():
+    from aiohttp import ClientError
+
+    return ClientError

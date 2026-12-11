@@ -1,0 +1,72 @@
+{
+  "title": "Sensibo Extended",
+  "config": {
+    "step": {
+      "user": {
+        "title": "חיבור Sensibo",
+        "menu_options": {
+          "existing": "שימוש בחיבור Sensibo הקיים",
+          "api_key": "מפתח API",
+          "account": "חשבון Sensibo"
+        }
+      },
+      "existing": {
+        "title": "שימוש בחיבור קיים",
+        "description": "המפתח מועתק בלי לשנות את האינטגרציה הרשמית. המעבר יתבצע בנפרד.",
+        "data": {
+          "entry_id": "חיבור Sensibo"
+        }
+      },
+      "api_key": {
+        "title": "מפתח API",
+        "data": {
+          "api_key": "מפתח API"
+        }
+      },
+      "account": {
+        "title": "חשבון Sensibo",
+        "description": "הסיסמה משמשת רק להתחברות. נשמר סשן בלבד.",
+        "data": {
+          "username": "כתובת דוא״ל",
+          "password": "סיסמה"
+        }
+      },
+      "reauth": {
+        "title": "Sign in again",
+        "menu_options": {
+          "api_key": "API key",
+          "account": "Sensibo account"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure connection",
+        "menu_options": {
+          "api_key": "API key",
+          "account": "Sensibo account"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "ההתחברות נכשלה. יש לבדוק את פרטי ההזדהות.",
+      "cannot_connect": "לא ניתן להתחבר ל־Sensibo כרגע. נסו שוב בהמשך."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "no_devices": "No devices were found in this account.",
+      "no_existing_entry": "Add an API key or sign in to your Sensibo account.",
+      "wrong_account": "Sign in to the same Sensibo account.",
+      "reauth_successful": "Authentication updated.",
+      "reconfigure_successful": "Configuration updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "היסטוריה מקומית",
+        "data": {
+          "retention_days": "שמירת היסטוריה מפורטת בימים"
+        }
+      }
+    }
+  }
+}

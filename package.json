@@ -1,0 +1,22 @@
+{
+  "name": "sensibo-extended-panel",
+  "version": "0.1.0",
+  "description": "Bundled Home Assistant panel tests",
+  "main": "index.js",
+  "directories": {
+    "doc": "docs",
+    "test": "tests"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "Apache-2.0",
+  "type": "module",
+  "devDependencies": {
+    "jsdom": "^31.2.0",
+    "prettier": "^3.10.2"
+  },
+  "private": true
+}

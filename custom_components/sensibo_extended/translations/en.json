@@ -1,0 +1,72 @@
+{
+  "title": "Sensibo Extended",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Connect Sensibo",
+        "menu_options": {
+          "existing": "Reuse an existing Sensibo connection",
+          "api_key": "API key",
+          "account": "Sensibo account"
+        }
+      },
+      "existing": {
+        "title": "Reuse existing connection",
+        "description": "Reuses its key without changing the official integration. Migration is a separate step.",
+        "data": {
+          "entry_id": "Sensibo connection"
+        }
+      },
+      "api_key": {
+        "title": "API key",
+        "data": {
+          "api_key": "API key"
+        }
+      },
+      "account": {
+        "title": "Sensibo account",
+        "description": "Your password is used only to sign in. Only the session is stored.",
+        "data": {
+          "username": "Email address",
+          "password": "Password"
+        }
+      },
+      "reauth": {
+        "title": "Sign in again",
+        "menu_options": {
+          "api_key": "API key",
+          "account": "Sensibo account"
+        }
+      },
+      "reconfigure": {
+        "title": "Reconfigure connection",
+        "menu_options": {
+          "api_key": "API key",
+          "account": "Sensibo account"
+        }
+      }
+    },
+    "error": {
+      "invalid_auth": "Could not sign in. Check your credentials.",
+      "cannot_connect": "Could not connect to Sensibo. Try again later."
+    },
+    "abort": {
+      "already_configured": "This account is already configured.",
+      "no_devices": "No devices were found in this account.",
+      "no_existing_entry": "Add an API key or sign in to your Sensibo account.",
+      "wrong_account": "Sign in to the same Sensibo account.",
+      "reauth_successful": "Authentication updated.",
+      "reconfigure_successful": "Configuration updated."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "title": "Local history",
+        "data": {
+          "retention_days": "Detailed history retention (days)"
+        }
+      }
+    }
+  }
+}

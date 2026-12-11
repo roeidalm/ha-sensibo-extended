@@ -1,0 +1,156 @@
+full_state:
+  name: Set full AC state
+  description: Send a validated complete AC state. This sends infrared commands.
+  target:
+    entity:
+      integration: sensibo_extended
+      domain: climate
+  fields:
+    mode:
+      selector:
+        text:
+    target_temperature:
+      selector:
+        number:
+          min: 0
+          max: 100
+          mode: box
+    fan_mode:
+      selector:
+        text:
+    swing_mode:
+      selector:
+        text:
+    horizontal_swing_mode:
+      selector:
+        text:
+    light:
+      selector:
+        text:
+assume_state:
+  name: Correct reported power state
+  description: Update Sensibo's reported power state without sending infrared.
+  target:
+    entity:
+      integration: sensibo_extended
+      domain: climate
+  fields:
+    state:
+      required: true
+      selector:
+        select:
+          options:
+            - 'on'
+            - 'off'
+enable_timer:
+  name: Start an AC timer
+  description: Set an off timer or supply an explicit acState using the state field.
+  target:
+    entity:
+      integration: sensibo_extended
+      domain: climate
+  fields:
+    minutes:
+      required: true
+      selector:
+        number:
+          min: 1
+          max: 1440
+          mode: box
+    state:
+      selector:
+        object:
+enable_climate_react:
+  name: Configure cloud Climate React
+  description: Configure cloud thresholds using Sensibo AC-state objects. Subject to account access.
+  target:
+    entity:
+      integration: sensibo_extended
+      domain: climate
+  fields:
+    high_temperature_threshold:
+      required: true
+      selector:
+        number:
+          min: -100
+          max: 100
+          mode: box
+    low_temperature_threshold:
+      required: true
+      selector:
+        number:
+          min: -100
+          max: 100
+          mode: box
+    high_temperature_state:
+      required: true
+      selector:
+        object:
+    low_temperature_state:
+      required: true
+      selector:
+        object:
+    smart_type:
+      required: true
+      selector:
+        select:
+          options:
+            - temperature
+            - humidity
+            - feelslike
+reset_filter:
+  name: Reset filter cleaning counter
+  description: Reset the cloud and local filter counters after cleaning.
+  target:
+    entity:
+      integration: sensibo_extended
+      domain: climate
+configure_rule:
+  name: Configure a local rule
+  description: Create or update a local schedule, threshold, auto-off, window, presence, or drying rule.
+  target:
+    entity:
+      integration: sensibo_extended
+      domain: climate
+  fields:
+    kind:
+      required: true
+      selector:
+        select:
+          options:
+            - schedule
+            - threshold
+            - auto_off
+            - window
+            - presence
+            - anti_mold
+    name:
+      selector:
+        text:
+import_history:
+  name: Import cloud history
+  description: Import available measurements and events without duplicating saved data.
+  target:
+    entity:
+      integration: sensibo_extended
+      domain: climate
+  fields:
+    days:
+      default: 7
+      selector:
+        number:
+          min: 1
+          max: 365
+          mode: box
+get_device_capabilities:
+  name: Get device mode capabilities
+  description: Return the current remote's supported values for an HVAC mode.
+  target:
+    entity:
+      integration: sensibo_extended
+      domain: climate
+  fields:
+    hvac_mode:
+      required: true
+      selector:
+        text:
