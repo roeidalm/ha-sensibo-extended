@@ -20,12 +20,16 @@ Local features do not require a Sensibo subscription. Vendor cloud features rema
 
 Requires Home Assistant 2026.12 or newer.
 
-1. Add `https://github.com/roeidalm/ha-sensibo-extended` as a **Custom repository → Integration** in HACS, or copy `custom_components/sensibo_extended` into your HA configuration.
+The GitHub repository and HACS release have not been published yet. Installation acceptance tests and remote setup verification must be completed before publication.
+
+1. For a development installation, copy `custom_components/sensibo_extended` into your HA configuration's `custom_components` directory.
 2. Restart Home Assistant and add **Sensibo Extended** under Settings → Devices & services.
 3. Choose **Reuse an existing Sensibo connection**, an API key, or account login.
 4. Open **Sensibo Extended** in the sidebar. The existing integration is not changed by setup.
 
 The current development build has no enabled remote-write adapter. Its remote setup screen reports this explicitly and leaves the configured remote unchanged.
+
+After publication, `https://github.com/roeidalm/ha-sensibo-extended` will be the HACS **Custom repository → Integration** URL.
 
 ## Local rules and history
 
@@ -65,6 +69,8 @@ See [capability evidence](docs/capabilities.md) and [dashboard design](docs/desi
 רכיב עצמאי ל־Home Assistant עם דשבורד מובנה בעברית ובאנגלית, היסטוריה מקומית, ניהול מסננים וכללי אקלים מקומיים.
 
 **מצב הפיתוח:** קריאת החשבון, עדכונים חיים, ייבוא היסטוריה, הישויות והכללים המקומיים מומשו ונבדקו. קטלוג השלטים ואשף ההגדרה קיימים, אך **שינוי פרופיל שלט וזיהוי שלט פיזי עדיין חסומים עד אימות בקשות האפליקציה**. המעבר מהאינטגרציה הרשמית עדיין לא בוצע.
+
+המאגר והריליס להתקנה דרך HACS עדיין לא פורסמו. חבילת הפיתוח מיועדת להתקנה ידנית ולבדיקות; הפרסום ייעשה לאחר אימות ההתקנה והגדרת השלט.
 
 הוספת הרכיב אינה משנה את האינטגרציה הקיימת. בעת ההגדרה אפשר להשתמש במפתח שכבר שמור ב־HA, להזין מפתח API, או להתחבר לחשבון. הסיסמה אינה נשמרת.
 
