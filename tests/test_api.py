@@ -52,7 +52,7 @@ async def test_key_in_header_not_url(cloud):
 
 @pytest.mark.parametrize(
     ("status", "exception"),
-    [(401, AuthenticationError), (403, FeatureUnavailable), (404, FeatureUnavailable), (429, RateLimited), (503, RateLimited)],
+    [(401, AuthenticationError), (403, AuthenticationError), (404, FeatureUnavailable), (429, RateLimited), (503, RateLimited)],
 )
 async def test_http_errors(cloud, status, exception):
     cloud.update(status=status, body={"password": "never show this"}, headers={"Retry-After": "120"})
@@ -119,3 +119,29 @@ async def test_filter_reset_method(cloud):
         assert await client.reset_filter("example-device") is True
         assert cloud["requests"][0]["method"] == "DELETE"
         assert cloud["requests"][0]["url"].endswith("/cleanFiltersNotification")
+
+
+async def test_entitlement_rejection_does_not_start_reauthentication(cloud):
+    cloud["status"] = 403
+    async with aiohttp.ClientSession() as session:
+        client = SensiboClient(session, base_url=cloud["root"])
+        with pytest.raises(FeatureUnavailable):
+            await client.request("GET", "/v2/pods/example-device/premium_feature")
+        assert len(cloud["requests"]) == 1
+
+
+async def test_false_write_result_is_not_reported_as_success(cloud):
+    cloud["body"] = {"status": "success", "result": False}
+    async with aiohttp.ClientSession() as session:
+        client = SensiboClient(session, base_url=cloud["root"])
+        with pytest.raises(SensiboError, match="did not confirm"):
+            await client.set_state("example-device", {"on": True})
+        assert len(cloud["requests"]) == 1
+
+
+async def test_malformed_device_list_fails_cleanly(cloud):
+    cloud["body"] = {"status": "success", "result": None}
+    async with aiohttp.ClientSession() as session:
+        client = SensiboClient(session, base_url=cloud["root"])
+        with pytest.raises(SensiboError, match="incomplete device list"):
+            await client.devices()

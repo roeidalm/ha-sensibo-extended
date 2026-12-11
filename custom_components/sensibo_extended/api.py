@@ -97,7 +97,7 @@ class SensiboClient:
                     delay = retry_seconds(response.headers.get("Retry-After"))
                     self.retry_at = time.monotonic() + delay
                     raise RateLimited(delay)
-                if response.status == 401:
+                if response.status == 401 or (response.status == 403 and path in {"/v1/users/me", "/v2/users/me/pods"}):
                     raise AuthenticationError("Sign in to Sensibo again")
                 if response.status in (403, 404, 405):
                     raise FeatureUnavailable("This feature is not available for this account or device")
@@ -115,7 +115,10 @@ class SensiboClient:
                     if reason in {"SubscriptionRequired", "PremiumRequired", "NotAllowed"}:
                         raise FeatureUnavailable("The account does not have access to this feature")
                     raise SensiboError("Sensibo could not complete this request")
-                return body.get("result", body) if isinstance(body, dict) else body
+                result = body.get("result", body) if isinstance(body, dict) else body
+                if method != "GET" and result is False:
+                    raise SensiboError("Sensibo did not confirm this operation")
+                return result
         except (aiohttp.ClientError, TimeoutError, ValueError) as error:
             if method != "GET":
                 raise UncertainCommand("Connection interrupted. Refresh before retrying the command") from error
@@ -137,7 +140,10 @@ class SensiboClient:
             return await response.json()
 
     async def devices(self) -> list[dict]:
-        return await self.request("GET", "/v2/users/me/pods", params={"fields": "*"})
+        devices = await self.request("GET", "/v2/users/me/pods", params={"fields": "*"})
+        if not isinstance(devices, list) or any(not isinstance(device, dict) or not device.get("id") for device in devices):
+            raise SensiboError("Sensibo returned an incomplete device list")
+        return devices
 
     async def me(self) -> dict:
         return await self.request("GET", "/v1/users/me")
@@ -206,7 +212,7 @@ class SensiboClient:
                 delay = retry_seconds(response.headers.get("Retry-After"))
                 self.retry_at = time.monotonic() + delay
                 raise RateLimited(delay)
-            if response.status == 401:
+            if response.status in (401, 403):
                 raise AuthenticationError("Sign in to Sensibo again")
             if response.status != 200:
                 raise SensiboError("Live updates are temporarily unavailable")
