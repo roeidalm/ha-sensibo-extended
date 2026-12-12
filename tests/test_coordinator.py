@@ -72,3 +72,52 @@ async def test_uncertain_start_recovery_honors_retry_backoff(device, monkeypatch
         await SensiboCoordinator._remote_loop(coordinator)
     recover.assert_awaited_once_with(coordinator, "remote_cancel", device["id"], {})
     assert transaction["detection"]["next_poll"] >= 1005
+
+
+@pytest.mark.parametrize(("reported", "actual", "desired"), [(True, False, True), (False, False, True), (False, True, False)])
+async def test_remote_power_test_corrects_only_user_confirmed_mismatches(device, reported, actual, desired):
+    device["acState"]["on"] = reported
+    order = []
+
+    async def correct(device_id, on):
+        order.append(("correct", on))
+
+    async def send(device_id, state):
+        order.append(("command", state["on"]))
+
+    c = SimpleNamespace(
+        _locks={},
+        data={device["id"]: device},
+        remote_transactions={},
+        client=SimpleNamespace(assume_state=AsyncMock(side_effect=correct), set_state=AsyncMock(side_effect=send)),
+        save=AsyncMock(),
+        _expected={},
+        rules=RuleEngine(),
+        history=SimpleNamespace(add_event=AsyncMock()),
+        refresh_device=AsyncMock(),
+    )
+    await SensiboCoordinator.command(c, device["id"], {"on": desired}, source="remote_test", actual_on=actual)
+    expected = ([("correct", actual)] if reported != actual else []) + [("command", desired)]
+    assert order == expected
+    c.refresh_device.assert_awaited_once_with(device["id"])
+
+
+async def test_failed_power_correction_never_sends_or_retries_ir(device):
+    from homeassistant.exceptions import HomeAssistantError
+
+    device["acState"]["on"] = True
+    c = SimpleNamespace(
+        _locks={},
+        data={device["id"]: device},
+        remote_transactions={},
+        client=SimpleNamespace(assume_state=AsyncMock(side_effect=SensiboError("Correction unavailable")), set_state=AsyncMock()),
+        save=AsyncMock(),
+        _expected={},
+        rules=RuleEngine(),
+        history=SimpleNamespace(add_event=AsyncMock()),
+        refresh_device=AsyncMock(),
+    )
+    with pytest.raises(HomeAssistantError):
+        await SensiboCoordinator.command(c, device["id"], {"on": True}, source="remote_test", actual_on=False)
+    c.client.assume_state.assert_awaited_once_with(device["id"], False)
+    c.client.set_state.assert_not_awaited()

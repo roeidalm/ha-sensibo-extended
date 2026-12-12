@@ -277,3 +277,19 @@ async def test_cancelled_session_has_idle_interval_before_followup(device, monke
     assert not c.remote_transactions
     assert c.client.remote_detection.await_count == 3
     c.command.assert_not_called()
+
+
+@pytest.mark.parametrize("actual", [None, 0, "off", True])
+async def test_power_test_rejects_invalid_or_unobservable_actual_state(device, actual):
+    c = coordinator(device)
+    c.remote_transactions[device["id"]] = {"original": "Example Profile", "candidate": "Example Profile"}
+    with pytest.raises(ValueError):
+        await remote_action(c, "remote_test", device["id"], {"state": {"on": True}, "actual_on": actual})
+    c.command.assert_not_awaited()
+
+
+async def test_power_test_passes_explicit_actual_state_to_locked_command(device):
+    c = coordinator(device)
+    c.remote_transactions[device["id"]] = {"original": "Example Profile", "candidate": "Example Profile"}
+    await remote_action(c, "remote_test", device["id"], {"state": {"on": True}, "actual_on": False})
+    c.command.assert_awaited_once_with(device["id"], {"on": True}, source="remote_test", actual_on=False)

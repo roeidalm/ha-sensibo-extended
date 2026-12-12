@@ -13,7 +13,7 @@ The implementation uses independently written protocol handling. Vendor applicat
 | Climate, timer, schedules, calibration, Climate React | Documented API and official webapp static client | Offline contracts and real HA entity setup; no real IR tests | Implemented |
 | Remote catalog and alternatives | Native app resources, acModels, remoteAlternatives | Real catalog and alternatives | Implemented |
 | Remote profile write | Public client contract: PUT v2/pods/{id}, JSON acModel; native app has the corresponding setup flow | AirQ live HA wizard: alternative profile read back, original restored; no IR test command | Implemented and verified on AirQ |
-| Physical remote detection | [Recovered native start/status and cleanup contracts](protocols.md) | HA wizard started a real session and read its live status; physical signal acceptance in progress | Implemented; physical verification pending |
+| Physical remote detection | [Recovered native start/status and cleanup contracts](protocols.md) | One physical signal was received, the profile was confirmed, and the cloud session stopped | Verified live on AirQ |
 | Local schedules, thresholds, auto-off, window/presence, coil drying | Independent HA implementation | Restart, override, stale-data, DST and conflict tests | Implemented |
 | Energy and costs | Local commanded-on time, optional W/kW sensor or user-entered estimate | Offline tests; measured and estimated totals separated | Implemented |
 | Assist | Existing HA conversation agent; no custom rule tools or automatic rule application | Dispatch implementation; requires user's configured agent | Implemented; provider-dependent |

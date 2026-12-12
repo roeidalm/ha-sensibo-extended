@@ -254,7 +254,10 @@ test("recognition progress hides commands until a profile is confirmed", () => {
     p.shadowRoot.querySelector(".remote-reception strong").textContent,
     "0",
   );
-  assert.equal(p.shadowRoot.querySelector('[data-action="remote-test"]'), null);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-actual-on"]'),
+    null,
+  );
   assert.equal(
     p.shadowRoot.querySelector('[data-action="remote-commit"]'),
     null,
@@ -268,7 +271,7 @@ test("recognition progress hides commands until a profile is confirmed", () => {
   };
   p.render();
   assert.equal(
-    p.shadowRoot.querySelector('[data-action="remote-test"]').disabled,
+    p.shadowRoot.querySelector('[data-action="remote-actual-on"]').disabled,
     false,
   );
   assert.equal(
@@ -388,7 +391,10 @@ test("recognition starts only after explicit readiness confirmation", async () =
   await press(p, "detect");
   assert.equal(calls.length, 0);
   assert.ok(p.shadowRoot.querySelector('[data-action="detect-ready"]'));
-  assert.equal(p.shadowRoot.querySelector('[data-action="remote-test"]'), null);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-actual-on"]'),
+    null,
+  );
   await press(p, "detect-ready");
   assert.deepEqual(calls, ["remote_detect_start"]);
   p.remove();
@@ -419,15 +425,16 @@ test("power tests need confirmation and saving needs the user's response", async
   const p = remotePanel(tx);
   const calls = [];
   p.action = async (op, data) => calls.push([op, data]);
-  await press(p, "remote-test");
+  await press(p, "remote-actual-on");
   assert.equal(calls.length, 0);
   assert.ok(p.shadowRoot.querySelector('[data-action="remote-test-confirm"]'));
   await press(p, "remote-test-back");
   assert.equal(calls.length, 0);
-  await press(p, "remote-test-on");
+  await press(p, "remote-actual-off");
   await press(p, "remote-test-confirm");
   assert.equal(calls[0][0], "remote_test");
   assert.equal(calls[0][1].state.on, true);
+  assert.equal(calls[0][1].actual_on, false);
   assert.equal(calls.length, 1);
   assert.ok(p.shadowRoot.querySelector('[data-action="remote-commit"]'));
   await press(p, "remote-commit");
@@ -614,5 +621,73 @@ test("device selection cannot change during a command in flight", async () => {
     target: p.shadowRoot.querySelector('[data-device="second-device"]'),
   });
   assert.equal(p.selected, device.id);
+  p.remove();
+});
+
+test("a recognition started in another client replaces the local preparation screen", async () => {
+  const p = remotePanel();
+  p.remotePreparing = true;
+  p.render();
+  const calls = [];
+  p.req = async (op) => {
+    calls.push(op);
+    return { transaction: listening() };
+  };
+  await p.load(true);
+  assert.deepEqual(calls, ["remote_status"]);
+  assert.ok(p.shadowRoot.querySelector('[data-action="remote-pressed"]'));
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="detect-ready"]'),
+    null,
+  );
+  p.remove();
+});
+
+test("a mismatched reported power state is explained before confirmation", async () => {
+  const tx = listening();
+  tx.candidate = "Alternative";
+  tx.detection.state = "found";
+  const p = remotePanel(tx);
+  p.entries[0].devices[0].ac_state.on = true;
+  p.render();
+  const calls = [];
+  p.action = async (op, data) => calls.push([op, data]);
+  await press(p, "remote-actual-off");
+  assert.equal(calls.length, 0);
+  assert.match(
+    p.shadowRoot.querySelector(".remote-confirm").textContent,
+    /correct the reported state first/,
+  );
+  await press(p, "remote-test-confirm");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][1].actual_on, false);
+  assert.equal(calls[0][1].state.on, true);
+  p.remove();
+});
+
+test("a failed test cannot enable saving the remote", async () => {
+  const tx = listening();
+  tx.candidate = "Alternative";
+  tx.detection.state = "found";
+  const p = remotePanel(tx);
+  p.action = async () => {
+    throw new Error("Correction failed");
+  };
+  await press(p, "remote-actual-off");
+  await press(p, "remote-test-confirm");
+  assert.equal(p.remoteTestSent, false);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-commit"]'),
+    null,
+  );
+  p.remove();
+});
+
+test("preparation moves keyboard focus to the next instruction", async () => {
+  const p = remotePanel();
+  const start = p.shadowRoot.querySelector('[data-action="detect"]');
+  start.focus();
+  await press(p, "detect");
+  assert.equal(p.shadowRoot.activeElement.id, "remote-heading");
   p.remove();
 });

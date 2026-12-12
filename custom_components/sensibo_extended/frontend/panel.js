@@ -228,6 +228,24 @@ const words = {
     "Sensibo בחר את הפרופיל הזה. כעת בדקו שהמזגן מגיב לפקודות מתוך Home Assistant.",
   ],
   remoteCandidate: ["Selected profile", "הפרופיל שנבחר"],
+  remoteActualQuestion: [
+    "Is the AC actually on or off right now?",
+    "המזגן עצמו כרגע פועל או כבוי?",
+  ],
+  remoteActualOn: [
+    "The AC is on — test turning it off",
+    "המזגן פועל — בדיקת כיבוי",
+  ],
+  remoteActualOff: [
+    "The AC is off — test turning it on",
+    "המזגן כבוי — בדיקת הפעלה",
+  ],
+  remoteSyncTestText: [
+    "Sensibo’s reported state differs from what you selected. Confirming will correct the reported state first, then send the real test command.",
+    "החיווי ב־Sensibo שונה מהמצב שבחרתם. באישור, החיווי יסונכרן תחילה ואז תישלח פקודת הבדיקה האמיתית.",
+  ],
+  remoteSyncOn: ["Correct the state and send ON", "סנכרון המצב ושליחת הפעלה"],
+  remoteSyncOff: ["Correct the state and send OFF", "סנכרון המצב ושליחת כיבוי"],
   remoteTestText: [
     "These buttons send real commands to the AC. Choose a test, confirm it, then check the AC’s actual response.",
     "הכפתורים האלה שולחים פקודה אמיתית למזגן. בחרו בדיקה, אשרו את השליחה ובדקו את תגובת המזגן עצמו.",
@@ -475,12 +493,7 @@ export class SensiboExtendedPanel extends HTMLElement {
       this.entries = data.entries;
       this.isAdmin = data.is_admin;
       this.selected ||= this.entries[0]?.devices[0]?.id;
-      if (
-        poll &&
-        this.tab === "remote" &&
-        this.remoteData?.transaction &&
-        !this.busy
-      ) {
+      if (poll && this.tab === "remote" && this.remoteData && !this.busy) {
         await this.remoteStatusLoad();
       } else if (
         !poll ||
@@ -616,7 +629,11 @@ export class SensiboExtendedPanel extends HTMLElement {
       const button = [
         ...this.shadowRoot.querySelectorAll("[data-action]"),
       ].find((b) => b.dataset.action === focusAction && !b.disabled);
-      button?.focus({ preventScroll: true });
+      if (button) button.focus({ preventScroll: true });
+      else if (this.tab === "remote")
+        this.shadowRoot
+          .querySelector("#remote-heading")
+          ?.focus({ preventScroll: true });
     }
   }
   content(d, entry) {
@@ -812,7 +829,7 @@ export class SensiboExtendedPanel extends HTMLElement {
     const button = (action, key, primary = false) =>
       `<button data-action="${action}" class="${primary ? "primary" : ""}" ${busy}>${this.h(this.t(key))}</button>`;
     const section = (title, text, body, step = 0) =>
-      `<section class="remote-wizard" aria-labelledby="remote-heading">${this.remoteSteps(step)}<h2 id="remote-heading">${this.h(this.t(title))}</h2><p>${this.h(this.t(text))}</p>${body}</section>`;
+      `<section class="remote-wizard" aria-labelledby="remote-heading">${this.remoteSteps(step)}<h2 id="remote-heading" tabindex="-1" aria-live="polite">${this.h(this.t(title))}</h2><p>${this.h(this.t(text))}</p>${body}</section>`;
     const current = `<p class="hint">${this.h(this.t("currentRemote"))}: <bdi>${this.h(d.remote_flavor || "—")}</bdi></p>`;
     const error = this.remoteError
       ? `<p class="banner danger" role="alert">${this.h(this.remoteError)}</p>`
@@ -887,9 +904,10 @@ export class SensiboExtendedPanel extends HTMLElement {
       if (ready) {
         testing = `<p>${this.h(this.t("remoteTestText"))}</p>`;
         if (this.remoteTestPending !== null) {
-          testing += `<div class="remote-confirm" role="group" aria-label="${this.h(this.t("remoteStepTest"))}"><p>${this.h(this.t(this.remoteTestPending ? "remoteConfirmOn" : "remoteConfirmOff"))}</p><div class="actions">${button("remote-test-confirm", this.remoteTestPending ? "remoteSendOn" : "remoteSendOff", true)}${button("remote-test-back", "cancel")}</div></div>`;
+          const sync = this.remoteActualPower !== d.ac_state.on;
+          testing += `<div class="remote-confirm" role="group" aria-label="${this.h(this.t("remoteStepTest"))}"><p>${this.h(this.t(this.remoteTestPending ? "remoteConfirmOn" : "remoteConfirmOff"))}</p>${sync ? `<p>${this.h(this.t("remoteSyncTestText"))}</p>` : ""}<div class="actions">${button("remote-test-confirm", this.remoteTestPending ? (sync ? "remoteSyncOn" : "remoteSendOn") : sync ? "remoteSyncOff" : "remoteSendOff", true)}${button("remote-test-back", "cancel")}</div></div>`;
         } else {
-          testing += `<div class="actions">${button("remote-test-on", "remoteTestOn")}${button("remote-test", "remoteTestOff")}</div>`;
+          testing += `<h3>${this.h(this.t("remoteActualQuestion"))}</h3><div class="actions">${button("remote-actual-on", "remoteActualOn")}${button("remote-actual-off", "remoteActualOff")}</div>`;
         }
         if (this.remoteTestSent)
           testing += `<div class="remote-response" role="status"><p>${this.h(this.t("remoteCommandSent"))}</p><h3>${this.h(this.t("remoteResponse"))}</h3>${button("remote-commit", "remoteKeep", true)}</div>`;
@@ -961,7 +979,7 @@ export class SensiboExtendedPanel extends HTMLElement {
   async remoteStatusLoad() {
     if (
       this.tab !== "remote" ||
-      !this.remoteData?.transaction ||
+      !this.remoteData ||
       this.busy ||
       this.remotePolling
     )
@@ -1039,6 +1057,9 @@ export class SensiboExtendedPanel extends HTMLElement {
         this.render();
         if (this.tab === "history") await this.historyLoad();
         if (this.tab === "remote") await this.remoteLoad();
+        this.shadowRoot
+          .querySelector('[role="tab"][aria-selected="true"]')
+          ?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
         return;
       }
       if (button.dataset.mode) {
@@ -1149,9 +1170,11 @@ export class SensiboExtendedPanel extends HTMLElement {
           URL.revokeObjectURL(url);
           break;
         }
-        case "remote-test-on":
-        case "remote-test":
-          this.remoteTestPending = button.dataset.action === "remote-test-on";
+        case "remote-actual-on":
+        case "remote-actual-off":
+          this.remoteActualPower = button.dataset.action === "remote-actual-on";
+          this.remoteTestPending = !this.remoteActualPower;
+          this.remoteTestSent = false;
           this.render();
           break;
         case "remote-test-back":
@@ -1159,9 +1182,17 @@ export class SensiboExtendedPanel extends HTMLElement {
           this.render();
           break;
         case "remote-test-confirm": {
-          if (typeof this.remoteTestPending !== "boolean" || this.busy) break;
+          if (
+            typeof this.remoteTestPending !== "boolean" ||
+            typeof this.remoteActualPower !== "boolean" ||
+            this.busy
+          )
+            break;
           const on = this.remoteTestPending;
-          await this.action("remote_test", { state: { on } });
+          await this.action("remote_test", {
+            state: { on },
+            actual_on: this.remoteActualPower,
+          });
           this.remoteTestSent = true;
           this.remoteTestPending = null;
           this.render();

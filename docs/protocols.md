@@ -27,3 +27,9 @@ A verified cloud cancellation request was not found in the inspected native clea
 An uncertain start is never replayed. If no session ID was returned, its recovery record remains visible. After a ten-minute local guard period, an administrator can explicitly restore the previous profile and close an unverified recovery record; the interface warns that cloud completion could not be confirmed. This guard period is a local policy, not a claim about Sensibo's server timeout.
 
 A missing signal count remains unknown. Missing status booleans fail the read; they never mean recognition succeeded or stopped. Only a fresh device read confirms the selected profile before it can be retained.
+
+## Observable power tests
+
+The native single-property method at `0x258bf0` uses `/api/v2/pods/{device}/acStates/{property}` with `newValue`; pool entries `0xab50` and `0xab58` identify `reason` and `StateCorrectionByUser`. The independent client already separates reported-state correction from actual commands. The [single-property API](https://support.sensibo.com/api/operations/podsdevice_idacstatesproperty/) documents the PATCH transport.
+
+During live acceptance, Sensibo reported ON while the user observed OFF. After an explicit correction to the user-confirmed physical state, the user confirmed an actual HA ON response; an actual HA OFF response was also confirmed. This observation does not establish the provider’s internal duplicate-command policy. The wizard now requests actual power, explains a mismatch before confirmation, and corrects only that mismatch before sending an observable opposite-power test. Provider success is not treated as physical confirmation.

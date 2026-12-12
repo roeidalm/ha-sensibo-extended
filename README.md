@@ -2,7 +2,7 @@
 
 A standalone Home Assistant custom integration with a bundled dashboard, local history, filter maintenance and local climate rules.
 
-**Beta status:** account reads, SSE, history import, native entities and local rules are implemented and tested. Remote catalog browsing, profile selection and recovery are implemented; switching to an alternative and restoring the original were verified through the installed HA wizard on AirQ. A live migration preserved all 17 existing entity IDs and the original device ID. **Physical remote recognition is implemented:** its recovered native protocol and live session start/status have been checked; physical-signal acceptance is being verified. No alternative profile's physical IR compatibility has been certified.
+**Beta status:** account reads, SSE, history import, native entities and local rules are implemented and tested. Remote catalog browsing, profile selection and recovery are implemented; switching to an alternative and restoring the original were verified through the installed HA wizard on AirQ. A live migration preserved all 17 existing entity IDs and the original device ID. **Physical remote recognition is implemented:** its recovered native protocol and live session start/status have been checked; physical recognition and user-observed HA power control were verified on AirQ. No alternative profile's physical IR compatibility has been certified.
 
 ![Hebrew dashboard preview with demonstration data](docs/images/dashboard.png)
 
@@ -29,7 +29,7 @@ Add `https://github.com/roeidalm/ha-sensibo-extended` as a **Custom repository �
 3. Choose **Reuse an existing Sensibo connection**, an API key, or account login. Reusing an existing connection defaults to read-only observation; device writes stay blocked until this option is changed.
 4. Open **Sensibo Extended** in the sidebar. The existing integration is not changed by setup.
 
-The remote wizard saves the original profile before applying a candidate, refreshes capabilities, and supports restoring the original. Physical recognition opens a preparation step and starts only after you confirm you are beside Sensibo with the remote. The wizard shows when to press the handheld remote, counts received signals and preserves recovery until the session stops. ON/OFF tests are separate actions with inline confirmation. Saving asks whether the AC actually responded. Manual profile selection is a separate, collapsed option. A missing start response is never replayed.
+The remote wizard saves the original profile before applying a candidate, refreshes capabilities, and supports restoring the original. Physical recognition opens a preparation step and starts only after you confirm you are beside Sensibo with the remote. The wizard shows when to press the handheld remote, counts received signals and preserves recovery until the session stops. Power tests first ask whether the AC is actually on or off. If Sensibo reports a different state, explicit confirmation corrects the reported state before sending the opposite power command. Saving asks whether the AC actually responded. Manual profile selection is a separate, collapsed option. A missing start response is never replayed.
 
 ## Local rules and history
 
@@ -68,7 +68,7 @@ See [capability evidence](docs/capabilities.md), [validation and limitations](do
 
 רכיב עצמאי ל־Home Assistant עם דשבורד מובנה בעברית ובאנגלית, היסטוריה מקומית, ניהול מסננים וכללי אקלים מקומיים.
 
-**גרסת בטא:** קריאת החשבון, עדכונים חיים, ייבוא היסטוריה, הישויות והכללים המקומיים מומשו ונבדקו. החלפת פרופיל שלט ושחזור הפרופיל המקורי אומתו מתוך אשף HA מול מכשיר AirQ. במעבר חי נשמרו כל 17 מזהי הישויות ומזהה ההתקן המקורי. **זיהוי שלט פיזי מומש**, כולל מונה אותות, שמירת הפרופיל הקודם ושחזור לאחר ביטול. פתיחת זיהוי ותשאול אומתו מול החשבון; אימות האות הפיזי בתהליך. התאמת IR של פרופיל חלופי למזגן עצמו עדיין לא אושרה.
+**גרסת בטא:** קריאת החשבון, עדכונים חיים, ייבוא היסטוריה, הישויות והכללים המקומיים מומשו ונבדקו. החלפת פרופיל שלט ושחזור הפרופיל המקורי אומתו מתוך אשף HA מול מכשיר AirQ. במעבר חי נשמרו כל 17 מזהי הישויות ומזהה ההתקן המקורי. **זיהוי שלט פיזי מומש**, כולל מונה אותות, שמירת הפרופיל הקודם ושחזור לאחר ביטול. פתיחת זיהוי ותשאול אומתו מול החשבון; קליטת אות פיזי וזיהוי השלט אומתו, וגם תגובת המזגן לכיבוי ולהפעלה מתוך HA. התאמת IR של פרופיל חלופי למזגן עצמו עדיין לא אושרה.
 
 להתקנה דרך HACS הוסיפו את כתובת המאגר כ־Custom repository מסוג Integration ובחרו בגרסת הבטא. אפשר גם להתקין ידנית. התמונה למעלה מציגה נתוני הדגמה בלבד.
 

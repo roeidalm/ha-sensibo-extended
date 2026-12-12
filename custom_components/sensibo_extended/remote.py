@@ -163,10 +163,20 @@ async def _remote_action(coordinator, operation: str, device_id: str, data: dict
             and (transaction["detection"].get("state") != "found" or transaction.get("cancel_requested"))
         ):
             raise ValueError("Wait for recognition to finish before sending a test")
-        if set(data) != {"state"} or not transaction or not transaction.get("candidate"):
+        if set(data) not in ({"state"}, {"state", "actual_on"}) or not transaction or not transaction.get("candidate"):
             raise ValueError("Select a profile before sending a test command")
+        if "actual_on" in data and (
+            type(data["actual_on"]) is not bool
+            or not isinstance(data["state"], dict)
+            or set(data["state"]) != {"on"}
+            or data["state"]["on"] == data["actual_on"]
+        ):
+            raise ValueError("Confirm the actual AC power state before testing")
         validate_state(device, data["state"])
-        await coordinator.command(device_id, data["state"], source="remote_test")
+        kwargs = {"source": "remote_test"}
+        if "actual_on" in data:
+            kwargs["actual_on"] = data["actual_on"]
+        await coordinator.command(device_id, data["state"], **kwargs)
         return {"success": True}
     raise ValueError("Unsupported remote setup operation")
 

@@ -188,7 +188,15 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         await self.ingest(devices)
         self.async_set_updated_data(devices)
 
-    async def command(self, device_id: str, state: dict, *, source: str = "manual", generation: int | None = None) -> None:
+    async def command(
+        self,
+        device_id: str,
+        state: dict,
+        *,
+        source: str = "manual",
+        generation: int | None = None,
+        actual_on: bool | None = None,
+    ) -> None:
         async with self._locks.setdefault(device_id, asyncio.Lock()):
             if device_id not in self.data:
                 raise HomeAssistantError("Device is no longer in this account")
@@ -198,10 +206,19 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
                 return
             try:
                 state = validate_state(self.data[device_id], state)
+                if actual_on is not None and (
+                    source != "remote_test" or type(actual_on) is not bool or set(state) != {"on"} or state["on"] == actual_on
+                ):
+                    raise ValueError("Confirm the actual AC state and choose the opposite power state for the test")
                 if source == "manual":
                     self.rules.manual(device_id)
                 # Save cancellation/fired decisions before a network write.
                 await self.save()
+                if actual_on is not None and (self.data[device_id].get("acState") or {}).get("on") != actual_on:
+                    # The user explicitly confirmed the physical state. Correct
+                    # only the reported state before sending the observable test.
+                    await self.client.assume_state(device_id, actual_on)
+                    await self.history.add_event(device_id, "state_corrected", source, {"acState": {"on": actual_on}})
                 self._expected[device_id] = {"state": state, "until": time.time() + 45}
                 await self.client.set_state(device_id, state)
                 await self.history.add_event(device_id, "command", source, {"acState": state})
