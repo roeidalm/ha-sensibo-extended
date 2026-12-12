@@ -129,12 +129,14 @@ async def test_known_profile_limits_the_candidate_list(c, device):
     "data",
     [
         {"brand": "Unknown"},
+        {"brand": ""},
         {"brand": "Example", "profile": "Other Profile"},
         {"brand": None},
         {"brand": "Example", "extra": True},
     ],
 )
 async def test_invalid_catalog_choice_cannot_start(c, device, data):
+    c.client.catalog.return_value["brands"][""] = ["Default profile"]
     with pytest.raises(ValueError):
         await remote_action(c, "remote_manual_start", device["id"], data)
     assert not c.remote_transactions

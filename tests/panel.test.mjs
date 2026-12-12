@@ -850,3 +850,20 @@ test("manual profile names cannot inject markup", () => {
   );
   p.remove();
 });
+
+test("manufacturer selection hides unlabelled catalog defaults", async () => {
+  const p = remotePanel();
+  p.remoteData.catalog.brands[""] = ["Default profile"];
+  await press(p, "manual-open");
+  assert.equal(
+    p.shadowRoot.querySelector('[name="manual_profile"]').disabled,
+    true,
+  );
+  assert.equal(
+    p.shadowRoot.querySelector(
+      '[data-form="manual-remote"] button[type="submit"]',
+    ).disabled,
+    true,
+  );
+  p.remove();
+});

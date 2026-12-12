@@ -29,7 +29,7 @@ async def manual_action(coordinator, operation, device_id, data):
         return await _test(coordinator, device_id, data)
     async with coordinator._locks.setdefault(device_id, asyncio.Lock()):
         if operation == "remote_manual_start":
-            if set(data) not in ({"brand"}, {"brand", "profile"}) or not isinstance(data.get("brand"), str):
+            if set(data) not in ({"brand"}, {"brand", "profile"}) or not isinstance(data.get("brand"), str) or not data["brand"]:
                 raise ValueError("Choose an AC manufacturer")
             if device_id in coordinator.remote_transactions:
                 raise ValueError("Finish or restore the current setup before starting another")

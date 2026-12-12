@@ -265,10 +265,10 @@ const words = {
   cloudRules: ["Cloud schedules", "לוחות זמנים בענן"],
   cloudReact: ["Cloud Climate React", "Climate React בענן"],
   language: ["עברית", "English"],
-  remoteStartTitle: ["Set up your physical remote", "זיהוי השלט הפיזי שלכם"],
+  remoteStartTitle: ["Set up AC control", "הגדרת שליטה במזגן"],
   remoteStartText: [
-    "Sensibo will listen to your handheld remote and choose a matching profile. Start when you are beside the device.",
-    "Sensibo יקלוט אות מהשלט שבידכם ויבחר פרופיל מתאים. התחילו כשאתם ליד המכשיר.",
+    "Choose physical remote recognition, or match profiles by manufacturer without a handset.",
+    "בחרו זיהוי של השלט שבידכם, או התאמה לפי יצרן ללא שלט פיזי.",
   ],
   remotePrepare: ["Set up with my physical remote", "התחלה עם השלט שבידי"],
   remoteReadyTitle: ["Before we start", "לפני שמתחילים"],
@@ -394,10 +394,7 @@ const words = {
     "שחזור הפרופיל הקודם וסגירת הניסיון",
   ],
   remoteRecoveryReview: ["Close the previous attempt", "סגירת הניסיון הקודם"],
-  remoteOpen: [
-    "Set up or check my physical remote",
-    "הגדרה או בדיקה של השלט הפיזי",
-  ],
+  remoteOpen: ["Set up or check AC control", "הגדרה או בדיקה של השליטה במזגן"],
   remoteCommandSent: [
     "Command sent. Check the AC’s response.",
     "הפקודה נשלחה. בדקו את תגובת המזגן.",
@@ -1058,7 +1055,9 @@ export class SensiboExtendedPanel extends HTMLElement {
     const tx = r.transaction,
       m = tx?.manual;
     if (!m) {
-      const profiles = r.catalog.brands?.[this.manualBrand] || [];
+      const profiles = this.manualBrand
+        ? r.catalog.brands?.[this.manualBrand] || []
+        : [];
       return section(
         "manualTitle",
         "manualIntro",
