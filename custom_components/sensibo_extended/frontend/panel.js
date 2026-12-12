@@ -199,8 +199,37 @@ const words = {
     "זיהוי שלט פיזי אינו זמין בגרסת הבטא הזאת. אפשר לבחור יצרן או פרופיל מומלץ.",
   ],
   detectInstruction: [
-    "Point your physical remote at Sensibo and press the power button twice.",
-    "כוונו את השלט הפיזי אל Sensibo ולחצו על כפתור ההפעלה פעמיים.",
+    "Point your physical remote at Sensibo and press the power button once. This may turn the AC on or off.",
+    "כוונו את השלט הפיזי אל Sensibo ולחצו פעם אחת על כפתור ההפעלה. הלחיצה עשויה להדליק או לכבות את המזגן.",
+  ],
+  closeRecovery: ["Restore and close recovery", "שחזור וסגירת רשומת השחזור"],
+  closeRecoveryConfirm: [
+    "Sensibo could not confirm that recognition stopped. Stop using the physical remote. Restore the previous profile and close this recovery record?",
+    "Sensibo לא אישר שהזיהוי הסתיים. הפסיקו להשתמש בשלט הפיזי. לשחזר את הפרופיל הקודם ולסגור את רשומת השחזור?",
+  ],
+  detectionStatus: ["Remote recognition", "זיהוי שלט"],
+  detectionSignals: ["Signals received", "אותות שנקלטו"],
+  detectionStarting: ["Starting recognition…", "פותח זיהוי…"],
+  detectionListening: ["Listening for your remote", "ממתין לאות מהשלט"],
+  detectionFound: [
+    "Remote detected — review the selected profile",
+    "השלט זוהה — בדקו את הפרופיל שנבחר",
+  ],
+  detectionFailed: [
+    "No remote was identified. Restore the previous profile before trying again.",
+    "לא זוהה שלט. שחזרו את הפרופיל הקודם לפני ניסיון נוסף.",
+  ],
+  detectionUncertain: [
+    "The start was not confirmed. Do not start another recognition; restore the previous profile.",
+    "פתיחת הזיהוי לא אושרה. אין להתחיל זיהוי נוסף; שחזרו את הפרופיל הקודם.",
+  ],
+  detectionCancelling: [
+    "Restoring the previous profile and waiting for recognition to stop…",
+    "משחזר את הפרופיל הקודם וממתין לסיום הזיהוי…",
+  ],
+  detectionCancelNote: [
+    "Sensibo may select a profile while listening. Cancellation keeps recovery active until recognition stops.",
+    "Sensibo עשוי לבחור פרופיל בזמן ההאזנה. ביטול ישמור את אפשרות השחזור עד לסיום הזיהוי.",
   ],
   checkDetection: ["Check detection", "בדיקת הזיהוי"],
   testing: ["Temporary profile active", "פרופיל זמני פעיל"],
@@ -312,6 +341,15 @@ export class SensiboExtendedPanel extends HTMLElement {
       this.isAdmin = data.is_admin;
       this.selected ||= this.entries[0]?.devices[0]?.id;
       if (
+        poll &&
+        this.tab === "remote" &&
+        this.remoteData?.transaction &&
+        !this.busy
+      ) {
+        const status = await this.req("remote_status");
+        this.remoteData.transaction = status.transaction;
+        this.render();
+      } else if (
         !poll ||
         (!this.editing && !this.busy && !this.remoteData?.transaction)
       )
@@ -615,9 +653,32 @@ export class SensiboExtendedPanel extends HTMLElement {
     let body = `<h2>${this.h(this.t("currentRemote"))}: ${this.h(d.remote_flavor || "—")}</h2><p class="hint">${this.h(this.t("remoteIntro"))}</p>`;
     if (!r) return body + `<p>${this.h(this.t("loading"))}</p>`;
     if (r.transaction) {
+      const tx = r.transaction;
+      const detection = tx.detection;
+      const ready =
+        !!tx.candidate &&
+        !tx.cancel_requested &&
+        (!detection || detection.state === "found");
+      let progress = "";
+      if (detection) {
+        const statusKey =
+          {
+            starting: "detectionStarting",
+            listening: "detectionListening",
+            found: "detectionFound",
+            failed: "detectionFailed",
+            uncertain: "detectionUncertain",
+            cancelling: "detectionCancelling",
+          }[detection.state] || "detectionUncertain";
+        progress = `<section class="banner" role="status" aria-live="polite"><strong>${this.h(this.t("detectionStatus"))}: ${this.h(this.t(statusKey))}</strong>${detection.state === "listening" ? `<p>${this.h(this.t("detectInstruction"))}</p>` : ""}<p>${this.h(this.t("detectionSignals"))}: ${detection.signal_count == null ? "—" : this.h(detection.signal_count)}</p>${detection.error ? `<p class="danger">${this.h(detection.error)}</p>` : ""}<p class="hint">${this.h(this.t("detectionCancelNote"))}</p>${tx.recognition_id && !tx.cancel_requested ? `<button data-action="detect-poll">${this.h(this.t("checkDetection"))}</button>` : ""}</section>`;
+      }
+      const canCloseRecovery = detection && Date.now() / 1000 >= tx.expires;
+      if (canCloseRecovery)
+        progress += `<button class="danger" data-action="remote-recover">${this.h(this.t("closeRecovery"))}</button>`;
       return (
         body +
-        `<aside class="banner"><strong>${this.h(this.t("testing"))}: ${this.h(r.transaction.candidate || r.transaction.original)}</strong></aside><div class="actions"><button data-action="remote-test">${this.h(this.t("sendTest"))}</button><button class="primary" data-action="remote-commit">${this.h(this.t("keepRemote"))}</button><button data-action="remote-cancel">${this.h(this.t("restoreRemote"))}</button></div>${r.transaction.recognition_id ? `<p>${this.h(this.t("detectInstruction"))}</p><button data-action="detect-poll">${this.h(this.t("checkDetection"))}</button>` : ""}`
+        progress +
+        `<aside class="banner"><strong>${this.h(this.t("testing"))}: ${this.h(tx.candidate || tx.original)}</strong></aside><div class="actions"><button data-action="remote-test" ${ready ? "" : "disabled"}>${this.h(this.t("sendTest"))}</button><button class="primary" data-action="remote-commit" ${ready ? "" : "disabled"}>${this.h(this.t("keepRemote"))}</button><button data-action="remote-cancel" ${tx.cancel_requested && tx.recognition_id ? "disabled" : ""}>${this.h(this.t("restoreRemote"))}</button></div>`
       );
     }
     const profiles = this.brand ? r.catalog.brands?.[this.brand] || [] : [];
@@ -780,6 +841,12 @@ export class SensiboExtendedPanel extends HTMLElement {
         case "remote-cancel":
           await this.action("remote_cancel");
           await this.remoteLoad();
+          break;
+        case "remote-recover":
+          if (confirm(this.t("closeRecoveryConfirm"))) {
+            await this.action("remote_cancel", { close_recovery: true });
+            await this.remoteLoad();
+          }
           break;
         case "detect":
           await this.action("remote_detect_start");

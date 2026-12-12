@@ -2,7 +2,7 @@
 
 A standalone Home Assistant custom integration with a bundled dashboard, local history, filter maintenance and local climate rules.
 
-**Beta status:** account reads, SSE, history import, native entities and local rules are implemented and tested. Remote catalog browsing, profile selection and recovery are implemented; switching to an alternative and restoring the original were verified through the installed HA wizard on AirQ. A live migration preserved all 17 existing entity IDs and the original device ID. **Physical remote detection remains unavailable:** its app request contract still needs observation. No alternative profile's physical IR compatibility has been certified.
+**Beta status:** account reads, SSE, history import, native entities and local rules are implemented and tested. Remote catalog browsing, profile selection and recovery are implemented; switching to an alternative and restoring the original were verified through the installed HA wizard on AirQ. A live migration preserved all 17 existing entity IDs and the original device ID. **Physical remote recognition is implemented:** its recovered native protocol and live session start/status have been checked; physical-signal acceptance is being verified. No alternative profile's physical IR compatibility has been certified.
 
 ![Hebrew dashboard preview with demonstration data](docs/images/dashboard.png)
 
@@ -29,7 +29,7 @@ Add `https://github.com/roeidalm/ha-sensibo-extended` as a **Custom repository �
 3. Choose **Reuse an existing Sensibo connection**, an API key, or account login. Reusing an existing connection defaults to read-only observation; device writes stay blocked until this option is changed.
 4. Open **Sensibo Extended** in the sidebar. The existing integration is not changed by setup.
 
-The remote wizard saves the original profile before applying a candidate, refreshes capabilities, and supports restoring the original. Sending a test OFF command is a separate, explicit action. Physical remote recognition is not enabled yet.
+The remote wizard saves the original profile before applying a candidate, refreshes capabilities, and supports restoring the original. Sending a test OFF command is a separate, explicit action. Physical recognition starts from the same wizard, shows received signals and preserves recovery until the session stops. A missing start response is never replayed.
 
 ## Local rules and history
 
@@ -68,7 +68,7 @@ See [capability evidence](docs/capabilities.md), [validation and limitations](do
 
 רכיב עצמאי ל־Home Assistant עם דשבורד מובנה בעברית ובאנגלית, היסטוריה מקומית, ניהול מסננים וכללי אקלים מקומיים.
 
-**גרסת בטא:** קריאת החשבון, עדכונים חיים, ייבוא היסטוריה, הישויות והכללים המקומיים מומשו ונבדקו. החלפת פרופיל שלט ושחזור הפרופיל המקורי אומתו מתוך אשף HA מול מכשיר AirQ. במעבר חי נשמרו כל 17 מזהי הישויות ומזהה ההתקן המקורי. **זיהוי שלט פיזי עדיין חסום עד אימות בקשות האפליקציה**. התאמת IR של פרופיל חלופי למזגן עצמו עדיין לא אושרה.
+**גרסת בטא:** קריאת החשבון, עדכונים חיים, ייבוא היסטוריה, הישויות והכללים המקומיים מומשו ונבדקו. החלפת פרופיל שלט ושחזור הפרופיל המקורי אומתו מתוך אשף HA מול מכשיר AirQ. במעבר חי נשמרו כל 17 מזהי הישויות ומזהה ההתקן המקורי. **זיהוי שלט פיזי מומש**, כולל מונה אותות, שמירת הפרופיל הקודם ושחזור לאחר ביטול. פתיחת זיהוי ותשאול אומתו מול החשבון; אימות האות הפיזי בתהליך. התאמת IR של פרופיל חלופי למזגן עצמו עדיין לא אושרה.
 
 להתקנה דרך HACS הוסיפו את כתובת המאגר כ־Custom repository מסוג Integration ובחרו בגרסת הבטא. אפשר גם להתקין ידנית. התמונה למעלה מציגה נתוני הדגמה בלבד.
 

@@ -14,7 +14,7 @@ from homeassistant.helpers import entity_registry as er
 from .api import FeatureUnavailable, SensiboError, identifier
 from .const import DOMAIN
 
-READS = {"devices", "history", "export", "remotes", "cloud_schedules"}
+READS = {"devices", "history", "export", "remotes", "remote_status", "cloud_schedules"}
 CONTROL = {"set_state", "assume_state", "timer"}
 ADMIN = {
     "reset_filter",

@@ -162,3 +162,43 @@ async def test_malformed_device_list_fails_cleanly(cloud):
         client = SensiboClient(session, base_url=cloud["root"])
         with pytest.raises(SensiboError, match="incomplete device list"):
             await client.devices()
+
+
+async def test_recognition_start_and_status_contract(cloud):
+    cloud["body"] = {"status": "success", "result": {"id": 42}}
+    async with aiohttp.ClientSession() as session:
+        client = SensiboClient(session, base_url=cloud["root"])
+        transaction = await client.remote_detection("example-device", "remote_detect_start", None)
+        assert transaction == {"recognition_id": "42"}
+        assert cloud["requests"][0]["method"] == "POST"
+        assert cloud["requests"][0]["url"] == "/v1/pods/example-device/remote"
+        assert cloud["requests"][0]["body"] == ""
+        assert cloud["requests"][0]["headers"]["Content-Type"] == "application/json"
+        cloud["body"] = {"status": "success", "result": {"remoteFound": False, "isRunning": True, "signalCount": 0}}
+        assert await client.remote_detection("example-device", "remote_detect_poll", transaction) == {
+            "remote_found": False,
+            "is_running": True,
+            "signal_count": 0,
+        }
+        assert cloud["requests"][1]["method"] == "GET"
+        assert cloud["requests"][1]["url"] == "/v2/pods/example-device/remoteRecognitionSessions/42"
+        client.read_only = True
+        with pytest.raises(FeatureUnavailable):
+            await client.remote_detection("example-device", "remote_detect_start", None)
+        assert len(cloud["requests"]) == 2
+
+
+async def test_recognition_missing_data_is_not_success_or_zero(cloud):
+    async with aiohttp.ClientSession() as session:
+        client = SensiboClient(session, base_url=cloud["root"])
+        cloud["body"] = {"status": "success", "result": {}}
+        with pytest.raises(UncertainCommand):
+            await client.remote_detection("example-device", "remote_detect_start", None)
+        with pytest.raises(SensiboError, match="incomplete recognition"):
+            await client.remote_detection("example-device", "remote_detect_poll", {"recognition_id": "42"})
+        cloud["body"] = {"status": "success", "result": {"remoteFound": False, "isRunning": False}}
+        result = await client.remote_detection("example-device", "remote_detect_poll", {"recognition_id": "42"})
+        assert result["signal_count"] is None
+        cloud["body"]["result"]["signalCount"] = False
+        with pytest.raises(SensiboError, match="invalid signal"):
+            await client.remote_detection("example-device", "remote_detect_poll", {"recognition_id": "42"})

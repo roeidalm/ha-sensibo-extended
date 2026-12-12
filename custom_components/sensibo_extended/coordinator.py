@@ -21,6 +21,7 @@ from .api import AuthenticationError, SensiboClient, SensiboError
 from .const import DOMAIN, MEASUREMENT_KEYS
 from .history import HistoryStore
 from .models import operational_state, public_device, timestamp, validate_state
+from .remote import remote_action
 from .rules import RuleEngine
 
 LOGGER = logging.getLogger(__name__)
@@ -33,6 +34,7 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         self.client = client
         self.stream_connected = False
         self._stream_task = None
+        self._remote_task = None
         self._last_full = 0.0
         self._last_tick = time.time()
         self._locks: dict[str, asyncio.Lock] = {}
@@ -51,6 +53,9 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         self.state = await self.store.async_load() or {"devices": {}, "rules": {}}
         self.rules = RuleEngine(self.state.setdefault("rules", {}))
         self.remote_transactions = self.state.setdefault("remote_transactions", {})
+        for transaction in self.remote_transactions.values():
+            if transaction.get("detection", {}).get("state") == "starting":
+                transaction["detection"]["state"] = "uncertain"
         await self.history.initialize()
 
     async def _async_update_data(self) -> dict:
@@ -93,9 +98,44 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
 
     async def start(self) -> None:
         self._stream_task = self.entry.async_create_background_task(self.hass, self._stream_loop(), f"{DOMAIN} SSE")
+        self._remote_task = self.entry.async_create_background_task(
+            self.hass, self._remote_loop(), f"{DOMAIN} remote recognition"
+        )
         self.entry.async_on_unload(async_track_time_interval(self.hass, self._tick, timedelta(seconds=30)))
         self._listen_external()
         self.entry.async_create_background_task(self.hass, self.import_history(1), f"{DOMAIN} initial history")
+
+    async def _remote_loop(self) -> None:
+        """Resume pending recognition after restart, including delayed cancellation."""
+        while True:
+            for device_id, transaction in tuple(self.remote_transactions.items()):
+                detection = transaction.get("detection", {})
+                if device_id not in (self.data or {}):
+                    continue
+                operation = "remote_detect_poll"
+                if not transaction.get("recognition_id"):
+                    if not detection or transaction.get("cancel_requested") or time.time() < transaction["expires"]:
+                        continue
+                    operation = "remote_cancel"
+                elif (
+                    not transaction.get("cancel_requested")
+                    and (detection.get("state") == "found" or detection.get("is_running") is False)
+                    and time.time() < transaction["expires"]
+                ):
+                    continue
+                try:
+                    await remote_action(self, operation, device_id, {})
+                except AuthenticationError:
+                    self.entry.async_start_reauth(self.hass)
+                    return
+                except SensiboError, ValueError, OSError, TimeoutError:
+                    # Keep the session/original profile: a failed read is not a
+                    # stopped session and must never enable a duplicate start.
+                    detection["error"] = "Recognition status is unavailable. Recovery has been retained"
+                    detection["next_poll"] = time.time() + max(5, getattr(self.client, "retry_at", 0) - time.monotonic())
+                    await self.save()
+                self.async_update_listeners()
+            await asyncio.sleep(1)
 
     def _listen_external(self) -> None:
         if remove := getattr(self, "_external_remove", None):
@@ -152,6 +192,8 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         async with self._locks.setdefault(device_id, asyncio.Lock()):
             if device_id not in self.data:
                 raise HomeAssistantError("Device is no longer in this account")
+            if source == "local_rule" and device_id in self.remote_transactions:
+                return
             if generation is not None and generation != self.rules.state["generation"].get(device_id, 0):
                 return
             try:
@@ -255,6 +297,10 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         return self.import_status
 
     async def stop(self) -> None:
+        if self._remote_task:
+            self._remote_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._remote_task
         if self._stream_task:
             self._stream_task.cancel()
             with suppress(asyncio.CancelledError):

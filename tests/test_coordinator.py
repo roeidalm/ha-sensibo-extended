@@ -28,3 +28,16 @@ async def test_server_timestamp_update_does_not_count_as_manual_override(device)
     await SensiboCoordinator.ingest(coordinator, {device["id"]: device})
     engine.manual.assert_called_once_with(device["id"])
     assert "timestamp" not in coordinator.history.add_event.call_args.args[3]["acState"]
+
+
+async def test_local_rule_cannot_send_commands_during_remote_setup(device):
+    coordinator = SimpleNamespace(
+        _locks={},
+        data={device["id"]: device},
+        remote_transactions={device["id"]: {"original": "Example Profile"}},
+        client=SimpleNamespace(set_state=AsyncMock()),
+        save=AsyncMock(),
+    )
+    await SensiboCoordinator.command(coordinator, device["id"], {"on": True}, source="local_rule")
+    coordinator.client.set_state.assert_not_awaited()
+    coordinator.save.assert_not_awaited()

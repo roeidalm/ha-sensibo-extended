@@ -227,3 +227,105 @@ test("unavailable physical recognition stays disabled after another action", asy
   );
   p.remove();
 });
+
+test("recognition progress keeps IR tests and commit disabled until a profile is confirmed", () => {
+  const p = panel(true);
+  p.tab = "remote";
+  p.remoteData = {
+    catalog: { brands: {} },
+    alternatives: [],
+    supports_detection: true,
+    transaction: {
+      original: "Example Profile",
+      candidate: null,
+      recognition_id: "42",
+      expires: Date.now() / 1000 + 600,
+      detection: { state: "listening", signal_count: 0, is_running: true },
+    },
+  };
+  p.render();
+  assert.match(p.shadowRoot.textContent, /פעם אחת/);
+  assert.match(p.shadowRoot.textContent, /אותות שנקלטו: 0/);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-test"]').disabled,
+    true,
+  );
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-commit"]').disabled,
+    true,
+  );
+  assert.equal(p.shadowRoot.querySelector('[data-action="detect"]'), null);
+  p.remoteData.transaction.candidate = "Alternate";
+  p.remoteData.transaction.detection = {
+    state: "found",
+    signal_count: 1,
+    is_running: true,
+  };
+  p.render();
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-commit"]').disabled,
+    false,
+  );
+  p.remove();
+});
+
+test("recognition polling refreshes backend progress without reloading the cloud catalog", async () => {
+  const p = panel();
+  p.tab = "remote";
+  p.remoteData = {
+    catalog: { brands: {} },
+    alternatives: [],
+    transaction: {
+      original: "Example Profile",
+      candidate: null,
+      recognition_id: "42",
+      expires: Date.now() / 1000 + 600,
+      detection: { state: "listening", signal_count: null, is_running: null },
+    },
+  };
+  const calls = [];
+  p.hass.callWS = async (msg) => {
+    calls.push(msg);
+    if (msg.type.endsWith("/entries"))
+      return { entries: [structuredClone(entry)], is_admin: true };
+    assert.equal(msg.operation, "remote_status");
+    return {
+      transaction: {
+        ...p.remoteData.transaction,
+        detection: { state: "listening", signal_count: 1, is_running: true },
+      },
+    };
+  };
+  await p.load(true);
+  assert.equal(calls.length, 2);
+  assert.match(p.shadowRoot.textContent, /Signals received: 1/);
+  p.remove();
+});
+
+test("an expired recovery can be restored and closed even if cloud running remains true", () => {
+  const p = panel();
+  p.tab = "remote";
+  p.remoteData = {
+    catalog: { brands: {} },
+    alternatives: [],
+    transaction: {
+      original: "Example Profile",
+      candidate: null,
+      recognition_id: "42",
+      expires: Date.now() / 1000 - 1,
+      cancel_requested: true,
+      detection: { state: "cancelling", signal_count: 0, is_running: true },
+    },
+  };
+  p.render();
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-recover"]').disabled,
+    false,
+  );
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-commit"]').disabled,
+    true,
+  );
+  assert.equal(p.shadowRoot.querySelector('[data-action="detect-poll"]'), null);
+  p.remove();
+});

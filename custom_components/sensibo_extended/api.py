@@ -69,7 +69,7 @@ class SensiboClient:
 
     @property
     def headers(self) -> dict[str, str]:
-        headers = {"Accept": "application/json", "Accept-Encoding": "gzip"}
+        headers = {"Accept": "application/json", "Accept-Encoding": "gzip", "Content-Type": "application/json"}
         if self.api_key:
             headers["X-Api-Key"] = self.api_key
         if self.cookies.get("csrftoken"):
@@ -200,6 +200,31 @@ class SensiboClient:
         if not isinstance(profile, str) or not profile.strip() or len(profile) > 200:
             raise ValueError("Choose a remote profile from the catalog")
         return await self.request("PUT", f"/v2/pods/{identifier(device_id)}", {"acModel": profile})
+
+    async def remote_detection(self, device_id: str, operation: str, transaction: dict | None) -> dict:
+        """Recognition contracts recovered from Sensibo 3.8.20 (see docs/protocols.md).
+
+        Starting recognition may select a model in Sensibo, but sends no AC-state
+        test. There is no verified cloud cancellation endpoint; the coordinator
+        retains recovery until the session reports it has stopped.
+        """
+        if operation == "remote_detect_start":
+            result = await self.request("POST", f"/v1/pods/{identifier(device_id)}/remote")
+            session_id = result.get("id") if isinstance(result, dict) else None
+            if type(session_id) not in (str, int) or not str(session_id) or len(str(session_id)) > 200:
+                raise UncertainCommand("Sensibo did not return a recognition session. Do not start another detection")
+            return {"recognition_id": str(session_id)}
+        if operation != "remote_detect_poll" or not transaction or not transaction.get("recognition_id"):
+            raise ValueError("Start remote recognition before checking its status")
+        result = await self.request(
+            "GET", f"/v2/pods/{identifier(device_id)}/remoteRecognitionSessions/{identifier(transaction['recognition_id'])}"
+        )
+        if not isinstance(result, dict) or any(type(result.get(k)) is not bool for k in ("remoteFound", "isRunning")):
+            raise SensiboError("Sensibo returned incomplete recognition status")
+        count = result.get("signalCount")
+        if count is not None and (type(count) is not int or count < 0):
+            raise SensiboError("Sensibo returned an invalid signal count")
+        return {"remote_found": result["remoteFound"], "is_running": result["isRunning"], "signal_count": count}
 
     async def history(self, device_id: str, days: int = 7) -> dict:
         return await self.request("GET", f"/v2/pods/{identifier(device_id)}/historicalMeasurements", params={"days": days})
