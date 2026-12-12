@@ -1,9 +1,13 @@
 """Only actual control-state changes cancel a pending local sequence."""
 
+import asyncio
 import copy
 from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock
 
+import pytest
+
+from custom_components.sensibo_extended.api import SensiboError
 from custom_components.sensibo_extended.coordinator import SensiboCoordinator
 from custom_components.sensibo_extended.rules import RuleEngine
 
@@ -41,3 +45,30 @@ async def test_local_rule_cannot_send_commands_during_remote_setup(device):
     await SensiboCoordinator.command(coordinator, device["id"], {"on": True}, source="local_rule")
     coordinator.client.set_state.assert_not_awaited()
     coordinator.save.assert_not_awaited()
+
+
+async def test_uncertain_start_recovery_honors_retry_backoff(device, monkeypatch):
+    clock = [1000]
+    transaction = {"expires": 900, "detection": {"state": "uncertain"}}
+    coordinator = SimpleNamespace(
+        data={device["id"]: device},
+        remote_transactions={device["id"]: transaction},
+        client=SimpleNamespace(retry_at=0),
+        save=AsyncMock(),
+        async_update_listeners=Mock(),
+    )
+    recover = AsyncMock(side_effect=SensiboError("Recovery retained"))
+
+    async def tick(seconds):
+        assert seconds == 1
+        clock[0] += 1
+        if clock[0] >= 1004:
+            raise asyncio.CancelledError
+
+    monkeypatch.setattr("custom_components.sensibo_extended.coordinator.time.time", lambda: clock[0])
+    monkeypatch.setattr("custom_components.sensibo_extended.coordinator.remote_action", recover)
+    monkeypatch.setattr("custom_components.sensibo_extended.coordinator.asyncio.sleep", tick)
+    with pytest.raises(asyncio.CancelledError):
+        await SensiboCoordinator._remote_loop(coordinator)
+    recover.assert_awaited_once_with(coordinator, "remote_cancel", device["id"], {})
+    assert transaction["detection"]["next_poll"] >= 1005

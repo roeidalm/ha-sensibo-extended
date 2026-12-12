@@ -110,7 +110,7 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         while True:
             for device_id, transaction in tuple(self.remote_transactions.items()):
                 detection = transaction.get("detection", {})
-                if device_id not in (self.data or {}):
+                if device_id not in (self.data or {}) or time.time() < detection.get("next_poll", 0):
                     continue
                 operation = "remote_detect_poll"
                 if not transaction.get("recognition_id"):
