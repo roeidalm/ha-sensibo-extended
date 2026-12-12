@@ -56,6 +56,8 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         for transaction in self.remote_transactions.values():
             if transaction.get("detection", {}).get("state") == "starting":
                 transaction["detection"]["state"] = "uncertain"
+            if transaction.get("manual", {}).get("stage") in {"applying", "testing", "restoring"}:
+                transaction["manual"]["stage"] = "uncertain"
         await self.history.initialize()
 
     async def _async_update_data(self) -> dict:
@@ -109,11 +111,15 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         """Resume pending recognition after restart, including delayed cancellation."""
         while True:
             for device_id, transaction in tuple(self.remote_transactions.items()):
-                detection = transaction.get("detection", {})
+                detection = transaction.get("detection") or transaction.get("manual") or {}
                 if device_id not in (self.data or {}) or time.time() < detection.get("next_poll", 0):
                     continue
                 operation = "remote_detect_poll"
-                if not transaction.get("recognition_id"):
+                if transaction.get("manual"):
+                    if time.time() < transaction["expires"]:
+                        continue
+                    operation = "remote_cancel"
+                elif not transaction.get("recognition_id"):
                     if not detection or transaction.get("cancel_requested") or time.time() < transaction["expires"]:
                         continue
                     operation = "remote_cancel"
@@ -196,6 +202,7 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         source: str = "manual",
         generation: int | None = None,
         actual_on: bool | None = None,
+        manual_context: tuple[str, int] | None = None,
     ) -> None:
         async with self._locks.setdefault(device_id, asyncio.Lock()):
             if device_id not in self.data:
@@ -205,6 +212,16 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
             if generation is not None and generation != self.rules.state["generation"].get(device_id, 0):
                 return
             try:
+                if manual_context is not None:
+                    transaction = self.remote_transactions.get(device_id, {})
+                    manual = transaction.get("manual", {})
+                    if (
+                        source != "remote_test"
+                        or (manual.get("id"), manual.get("index")) != manual_context
+                        or manual.get("stage") != "testing"
+                        or transaction.get("candidate") != self.data[device_id].get("remoteFlavor")
+                    ):
+                        raise ValueError("This remote test was cancelled or replaced. Refresh before continuing")
                 state = validate_state(self.data[device_id], state)
                 if actual_on is not None and (
                     source != "remote_test" or type(actual_on) is not bool or set(state) != {"on"} or state["on"] == actual_on

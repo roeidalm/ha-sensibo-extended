@@ -84,6 +84,93 @@ const words = {
   saved: ["Changes saved", "השינויים נשמרו"],
   error: ["Could not complete the action", "לא ניתן להשלים את הפעולה"],
   choose: ["Choose", "בחירה"],
+  noRemote: [
+    "I don’t have a remote — choose a manufacturer",
+    "אין לי שלט — בחירת יצרן",
+  ],
+  manualTitle: ["Set up without a physical remote", "הגדרה ללא שלט פיזי"],
+  manualIntro: [
+    "Choose the AC manufacturer. If you do not know the remote profile, we will try the manufacturer’s profiles one at a time. Each command needs your confirmation.",
+    "בחרו את יצרן המזגן. אם אינכם יודעים את פרופיל השלט, נעבור על פרופילי היצרן בזה אחר זה. כל פקודה תישלח רק באישורכם.",
+  ],
+  manualProfile: ["Remote profile, if known", "פרופיל שלט, אם ידוע"],
+  manualAny: [
+    "I don’t know — try the manufacturer’s profiles",
+    "לא ידוע — ניסיון פרופילי היצרן לפי הסדר",
+  ],
+  manualProfileNote: [
+    "Sensibo may use catalog names instead of the model number printed on your AC. Leave the profile unknown if you do not recognize it.",
+    "Sensibo עשוי להציג שמות מהקטלוג במקום מספר הדגם שעל המזגן. אם אינכם מזהים את הפרופיל, השאירו אותו על ״לא ידוע״.",
+  ],
+  manualNoProfiles: [
+    "This manufacturer has no available profiles in the catalog.",
+    "לא נמצאו פרופילים זמינים ליצרן הזה בקטלוג.",
+  ],
+  manualStart: [
+    "I’m beside the AC — begin matching",
+    "אני ליד המזגן — התחלת התאמה",
+  ],
+  manualReady: ["Check this remote profile", "בדיקת פרופיל שלט"],
+  manualTestIntro: [
+    "First tell us the AC’s actual power state. Confirming the test will temporarily select this profile and send one opposite-power command.",
+    "בחרו תחילה את מצב המזגן בפועל. אישור הבדיקה יבחר זמנית את הפרופיל הזה וישלח פקודת הפעלה או כיבוי אחת, בהתאם למצב שבחרתם.",
+  ],
+  manualAttempt: ["Profile", "פרופיל"],
+  manualOf: ["of", "מתוך"],
+  manualStepBrand: ["Manufacturer", "בחירת יצרן"],
+  manualStepTest: ["Send one test", "שליחת בדיקה"],
+  manualStepResponse: ["Confirm the response", "אישור התגובה"],
+  manualSendOn: [
+    "Select this profile and send ON",
+    "בחירת הפרופיל ושליחת הפעלה",
+  ],
+  manualSendOff: [
+    "Select this profile and send OFF",
+    "בחירת הפרופיל ושליחת כיבוי",
+  ],
+  manualApplying: [
+    "Selecting the profile and sending your test…",
+    "בוחר פרופיל ושולח את הבדיקה שאישרתם…",
+  ],
+  manualWait: [
+    "Wait for this test to finish before continuing.",
+    "המתינו לסיום הבדיקה הנוכחית לפני שממשיכים.",
+  ],
+  manualOnSent: [
+    "An ON command was sent. Did the AC turn on?",
+    "נשלחה פקודת הפעלה. האם המזגן נדלק?",
+  ],
+  manualOffSent: [
+    "An OFF command was sent. Did the AC turn off?",
+    "נשלחה פקודת כיבוי. האם המזגן כבה?",
+  ],
+  manualYes: [
+    "Yes, it responded — save this profile",
+    "כן, הגיב כראוי — שמירת הפרופיל",
+  ],
+  manualNo: ["No response — next profile", "לא הגיב — לפרופיל הבא"],
+  manualNoLast: ["No response — finish and restore", "לא הגיב — סיום ושחזור"],
+  manualResponseNote: [
+    "Choose yes only after observing the AC itself. After saving, check temperature and mode controls too. Choosing no restores your previous profile before offering another test.",
+    "בחרו ״כן״ רק לאחר שראיתם תגובה במזגן עצמו. אחרי השמירה, בדקו גם טמפרטורה ומצב. בחירת ״לא״ תשחזר את הפרופיל הקודם לפני בדיקה נוספת.",
+  ],
+  manualExhausted: [
+    "No matching profile was confirmed",
+    "לא נמצא פרופיל מתאים",
+  ],
+  manualExhaustedText: [
+    "All selected profiles were tried. Your previous profile was restored. You can choose another manufacturer or a specific profile.",
+    "כל הפרופילים שנבחרו נבדקו. הפרופיל הקודם שוחזר. אפשר לבחור יצרן אחר או פרופיל מסוים.",
+  ],
+  manualAnother: [
+    "Choose another manufacturer or profile",
+    "בחירת יצרן או פרופיל אחרים",
+  ],
+  manualUncertain: ["This test was not confirmed", "הבדיקה לא אושרה"],
+  manualUncertainText: [
+    "Do not repeat an uncertain command. Restore your previous profile before starting again.",
+    "אין לחזור על פקודה שתוצאתה אינה ידועה. שחזרו את הפרופיל הקודם לפני ניסיון חדש.",
+  ],
   noDevices: [
     "Add Sensibo Extended in Settings → Devices & services to get started.",
     "להתחלה, הוסיפו Sensibo Extended דרך הגדרות ← מכשירים ושירותים.",
@@ -409,6 +496,10 @@ export class SensiboExtendedPanel extends HTMLElement {
     this.remoteData = null;
     this.remoteChoice = "";
     this.brand = "";
+    this.remoteManual = false;
+    this.manualBrand = "";
+    this.manualProfile = "";
+    this.manualTestConfirm = null;
     this.answer = "";
     this.remotePreparing = false;
     this.remotePressed = false;
@@ -821,7 +912,7 @@ export class SensiboExtendedPanel extends HTMLElement {
     return `<p class="hint">${this.h(this.t("rulesNote"))}</p>${d.schedules.length || d.cloud_react?.enabled ? `<aside class="banner warn">${this.h(this.t("cloudRules"))}: ${d.schedules.length} · ${this.h(this.t("cloudReact"))}: ${this.h(this.t(d.cloud_react?.enabled ? "on" : "off"))}</aside>` : ""}<div class="section">${rules.length ? rules.map((r) => `<div class="rule-row ${r.enabled ? "" : "off"}"><div><strong>${this.h(r.name)}</strong><small>${this.h(this.t(r.kind))} ${r.time ? this.h(r.time) : r.minutes ? formatValue(r.minutes) + " " + this.h(this.t("minutes")) : ""}</small>${entry.rule_errors?.[r.id] ? `<small class="danger">${this.h(entry.rule_errors[r.id])}</small>` : ""}</div><div class="actions"><button data-toggle-rule="${this.h(r.id)}">${this.h(this.t(r.enabled ? "disable" : "enable"))}</button><button class="quiet danger" data-delete-rule="${this.h(r.id)}">${this.h(this.t("delete"))}</button></div></div>`).join("") : `<p>${this.h(this.t("noRules"))}</p>`}</div><h2>${this.h(this.t("newRule"))}</h2><form data-form="rule">${this.label("ruleName", this.input("name", "", "text", 'required maxlength="100"'))}${this.label("kind", `<select data-select="rule-kind" name="kind">${this.options(["schedule", "threshold", "auto_off", "presence", "window", "anti_mold"], kind, true)}</select>`)}<div class="form-grid">${kind === "schedule" ? this.label("time", this.input("time", "08:00", "time", "required")) + this.label("weekdays", this.input("weekdays", "0,1,2,3,4,5,6")) : ""}${kind === "threshold" ? this.label("metric", `<select name="metric">${this.options(["temperature", "humidity", "feelsLike", "co2", "tvoc"], "temperature", true)}</select>`) + this.label("low", this.input("low", 20, "number", 'step="any" required')) + this.label("high", this.input("high", 26, "number", 'step="any" required')) : ""}${["auto_off", "anti_mold"].includes(kind) ? this.label("minutes", this.input("minutes", kind === "anti_mold" ? 10 : 30, "number", 'min="1" max="1440" required')) : ""}${["presence", "window"].includes(kind) ? this.label("entity", this.input("entity_id", "", "text", 'required placeholder="binary_sensor.window"')) : ""}${["schedule", "presence"].includes(kind) ? this.label("mode", `<select name="mode"><option value="on">${this.h(this.t("on"))}</option>${this.options(["off", ...Object.keys(d.capabilities.modes || {})], "", true)}</select>`) : ""}</div><button type="submit" class="primary">${this.h(this.t("save"))}</button></form>`;
   }
   remoteSteps(step) {
-    return `<ol class="remote-steps" aria-label="${this.he ? "שלבי הגדרת השלט" : "Remote setup steps"}">${["remoteStepReady", "remoteStepSignal", "remoteStepTest"].map((key, i) => `<li ${i === step ? 'aria-current="step"' : ""}>${this.h(this.t(key))}</li>`).join("")}</ol>`;
+    return `<ol class="remote-steps" aria-label="${this.he ? "שלבי הגדרת השלט" : "Remote setup steps"}">${((this.remoteData?.transaction ? !!this.remoteData.transaction.manual : this.remoteManual) ? ["manualStepBrand", "manualStepTest", "manualStepResponse"] : ["remoteStepReady", "remoteStepSignal", "remoteStepTest"]).map((key, i) => `<li ${i === step ? 'aria-current="step"' : ""}>${this.h(this.t(key))}</li>`).join("")}</ol>`;
   }
   remoteView(d) {
     const r = this.remoteData;
@@ -836,6 +927,8 @@ export class SensiboExtendedPanel extends HTMLElement {
       : "";
     if (!r)
       return `<h2>${this.h(this.t("remoteStartTitle"))}</h2><p>${this.h(this.t("loading"))}</p>`;
+    if (r.transaction?.manual || (this.remoteManual && !r.transaction))
+      return error + this.manualRemoteView(d, r, button, section) + current;
     if (this.remoteOperation === "remote_detect_start")
       return (
         section(
@@ -941,7 +1034,7 @@ export class SensiboExtendedPanel extends HTMLElement {
         section(
           "remoteReadyTitle",
           "remoteReadyText",
-          `<div class="actions">${button("detect-ready", "remoteReady", true)}${button("remote-back", "remoteBack")}</div>`,
+          `<div class="actions">${button("detect-ready", "remoteReady", true)}${button("manual-open", "noRemote")}${button("remote-back", "remoteBack")}</div>`,
         ) +
         current
       );
@@ -952,13 +1045,81 @@ export class SensiboExtendedPanel extends HTMLElement {
       section(
         "remoteStartTitle",
         "remoteStartText",
-        startButton +
+        `<div class="actions">${startButton}${button("manual-open", "noRemote")}</div>` +
           (r.supports_detection
             ? ""
             : `<p class="hint">${this.h(this.t("detectionUnavailable"))}</p>`),
       ) +
       current +
       `<details class="remote-manual"><summary>${this.h(this.t("remoteManual"))}</summary><p class="hint">${this.h(this.t("remoteManualText"))}</p><h3>${this.h(this.t("alternatives"))}</h3><div class="profile-list">${r.alternatives.map((a) => `<button data-profile="${this.h(a.name)}">${this.h(a.name)}</button>`).join("")}</div><form data-form="remote">${this.label("brand", `<select data-select="brand"><option value="">${this.h(this.t("choose"))}</option>${this.options(Object.keys(r.catalog.brands || {}).sort(), this.brand)}</select>`)}${this.label("profile", `<select name="profile" required><option value="">${this.h(this.t("choose"))}</option>${this.options(profiles, this.remoteChoice)}</select>`)}<button type="submit">${this.h(this.t("remoteChooseProfile"))}</button></form></details>`
+    );
+  }
+  manualRemoteView(d, r, button, section) {
+    const tx = r.transaction,
+      m = tx?.manual;
+    if (!m) {
+      const profiles = r.catalog.brands?.[this.manualBrand] || [];
+      return section(
+        "manualTitle",
+        "manualIntro",
+        `<form data-form="manual-remote">${this.label(
+          "brand",
+          `<select name="manual_brand" data-select="manual-brand" required><option value="">${this.h(this.t("choose"))}</option>${this.options(
+            Object.keys(r.catalog.brands || {})
+              .filter(Boolean)
+              .sort(),
+            this.manualBrand,
+          )}</select>`,
+        )}${this.label("manualProfile", `<select name="manual_profile" data-select="manual-profile" ${profiles.length ? "" : "disabled"}><option value="">${this.h(this.t("manualAny"))}</option>${this.options(profiles, this.manualProfile)}</select>`)}<p class="hint">${this.h(this.t(this.manualBrand && !profiles.length ? "manualNoProfiles" : "manualProfileNote"))}</p><button class="primary" type="submit" ${profiles.length && !this.busy && !this.pair?.entry.read_only ? "" : "disabled"}>${this.h(this.t("manualStart"))}</button></form>${button("remote-back", "remoteBack")}`,
+      );
+    }
+    const profile = m.profiles[m.index];
+    const progress = `<p class="hint">${this.h(m.brand)} · ${this.h(this.t("manualAttempt"))} ${m.index + 1} ${this.h(this.t("manualOf"))} ${m.profiles.length}</p><p><strong><bdi>${this.h(profile)}</bdi></strong></p>`;
+    const restore = `<p>${button("remote-cancel", "remoteRestore")}</p>`;
+    if (m.stage === "exhausted")
+      return section(
+        "manualExhausted",
+        "manualExhaustedText",
+        `<div class="actions">${button("manual-another", "manualAnother", true)}${button("remote-cancel", "remoteRestore")}</div>`,
+        2,
+      );
+    if (m.stage === "uncertain")
+      return section(
+        "manualUncertain",
+        "manualUncertainText",
+        progress + restore,
+        2,
+      );
+    if (["applying", "testing", "restoring"].includes(m.stage))
+      return section(
+        "manualApplying",
+        "manualWait",
+        progress + `<p role="status">${this.h(this.t("loading"))}</p>`,
+        1,
+      );
+    if (m.stage === "awaiting_response") {
+      return section(
+        "remoteResponse",
+        m.last_test_on ? "manualOnSent" : "manualOffSent",
+        progress +
+          `<p>${this.h(this.t("manualResponseNote"))}</p><div class="actions">${button("manual-yes", "manualYes", true)}${button("manual-no", m.index + 1 < m.profiles.length ? "manualNo" : "manualNoLast")}</div>` +
+          restore,
+        2,
+      );
+    }
+    const pending = this.manualTestConfirm;
+    const confirmed = pending?.setup_id === m.id && pending?.index === m.index;
+    let controls;
+    if (confirmed) {
+      const on = !pending.actual_on;
+      controls = `<div class="remote-confirm"><p>${this.h(this.t(on ? "remoteConfirmOn" : "remoteConfirmOff"))}</p>${pending.actual_on !== d.ac_state.on ? `<p>${this.h(this.t("remoteSyncTestText"))}</p>` : ""}<div class="actions">${button("manual-test-confirm", on ? "manualSendOn" : "manualSendOff", true)}${button("manual-test-back", "cancel")}</div></div>`;
+    } else
+      controls = `<h3>${this.h(this.t("remoteActualQuestion"))}</h3><div class="actions">${button("remote-actual-on", "remoteActualOn")}${button("remote-actual-off", "remoteActualOff")}</div>`;
+    return section(
+      "manualReady",
+      "manualTestIntro",
+      progress + controls + restore,
+      1,
     );
   }
   remoteSignature(tx) {
@@ -972,6 +1133,10 @@ export class SensiboExtendedPanel extends HTMLElement {
       d.signal_count,
       d.is_running,
       d.error,
+      tx?.manual?.id,
+      tx?.manual?.index,
+      tx?.manual?.stage,
+      tx?.manual?.last_test_on,
       !!d.polled_at && Date.now() / 1000 - d.polled_at < 10,
       tx && Date.now() / 1000 >= tx.expires,
     ]);
@@ -1044,6 +1209,8 @@ export class SensiboExtendedPanel extends HTMLElement {
         this.remotePressed = false;
         this.remoteTestSent = false;
         this.remoteTestPending = null;
+        this.remoteManual = false;
+        this.manualTestConfirm = null;
         this.pendingProfile = null;
         this.editing = false;
         this.render();
@@ -1172,6 +1339,16 @@ export class SensiboExtendedPanel extends HTMLElement {
         }
         case "remote-actual-on":
         case "remote-actual-off":
+          if (this.remoteData?.transaction?.manual) {
+            const m = this.remoteData.transaction.manual;
+            this.manualTestConfirm = {
+              setup_id: m.id,
+              index: m.index,
+              actual_on: button.dataset.action === "remote-actual-on",
+            };
+            this.render();
+            break;
+          }
           this.remoteActualPower = button.dataset.action === "remote-actual-on";
           this.remoteTestPending = !this.remoteActualPower;
           this.remoteTestSent = false;
@@ -1209,6 +1386,8 @@ export class SensiboExtendedPanel extends HTMLElement {
           break;
         case "remote-cancel":
           await this.action("remote_cancel");
+          this.remoteManual = false;
+          this.manualTestConfirm = null;
           this.remoteTestPending = null;
           this.remoteTestSent = false;
           this.remotePressed = false;
@@ -1232,12 +1411,67 @@ export class SensiboExtendedPanel extends HTMLElement {
           this.render();
           break;
         case "remote-back":
+          this.remoteManual = false;
+          this.manualTestConfirm = null;
           this.remotePreparing = false;
           this.pendingProfile = null;
           this.remoteRecoveryConfirm = false;
           this.render();
           break;
+        case "manual-open":
+          this.remoteManual = true;
+          this.remotePreparing = false;
+          this.manualTestConfirm = null;
+          this.render();
+          break;
+        case "manual-test-back":
+          this.manualTestConfirm = null;
+          this.render();
+          break;
+        case "manual-test-confirm": {
+          const m = this.remoteData?.transaction?.manual,
+            pending = this.manualTestConfirm;
+          if (
+            !m ||
+            !pending ||
+            pending.setup_id !== m.id ||
+            pending.index !== m.index ||
+            this.busy
+          )
+            break;
+          await this.action("remote_manual_test", pending);
+          this.manualTestConfirm = null;
+          this.render();
+          break;
+        }
+        case "manual-yes":
+        case "manual-no": {
+          const m = this.remoteData?.transaction?.manual;
+          if (!m || this.busy) break;
+          await this.action("remote_manual_response", {
+            setup_id: m.id,
+            index: m.index,
+            worked: button.dataset.action === "manual-yes",
+          });
+          this.manualTestConfirm = null;
+          if (button.dataset.action === "manual-yes") {
+            this.remoteManual = false;
+          }
+          this.render();
+          if (button.dataset.action === "manual-yes")
+            this.toast(this.t("saved"));
+          break;
+        }
+        case "manual-another":
+          await this.action("remote_cancel");
+          this.remoteManual = true;
+          this.manualBrand = "";
+          this.manualProfile = "";
+          this.manualTestConfirm = null;
+          this.render();
+          break;
         case "detect":
+          this.remoteManual = false;
           this.remotePreparing = true;
           this.remoteTestSent = false;
           this.remotePressed = false;
@@ -1277,6 +1511,15 @@ export class SensiboExtendedPanel extends HTMLElement {
       this.metric = select.value;
       this.hist = null;
       this.historyLoad();
+    } else if (select.dataset.select === "manual-brand") {
+      this.manualBrand = select.value;
+      this.manualProfile = "";
+      this.editing = true;
+      this.render();
+      this.shadowRoot.querySelector('[name="manual_profile"]')?.focus();
+    } else if (select.dataset.select === "manual-profile") {
+      this.manualProfile = select.value;
+      this.editing = true;
     } else if (select.dataset.select === "brand") {
       this.brand = select.value;
       this.editing = false;
@@ -1336,6 +1579,14 @@ export class SensiboExtendedPanel extends HTMLElement {
                   ? { on: true }
                   : { on: true, mode: data.mode };
           await this.action("rule_save", rule);
+          break;
+        }
+        case "manual-remote": {
+          const payload = { brand: data.manual_brand };
+          if (data.manual_profile) payload.profile = data.manual_profile;
+          await this.action("remote_manual_start", payload);
+          this.manualTestConfirm = null;
+          this.render();
           break;
         }
         case "remote":

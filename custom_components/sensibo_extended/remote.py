@@ -12,6 +12,10 @@ from .models import validate_state
 
 
 async def remote_action(coordinator, operation: str, device_id: str, data: dict):
+    if operation.startswith("remote_manual_"):
+        from .manual_remote import manual_action
+
+        return await manual_action(coordinator, operation, device_id, data)
     if operation in {"remote_test", "remote_status"}:
         return await _remote_action(coordinator, operation, device_id, data)
     if not hasattr(coordinator, "_locks"):
@@ -74,6 +78,8 @@ async def _remote_action(coordinator, operation: str, device_id: str, data: dict
             transactions[device_id] = transaction
             await coordinator.save()
         return transaction
+    if operation in {"remote_apply", "remote_test", "remote_commit"} and (transaction or {}).get("manual"):
+        raise ValueError("Continue using the guided manual setup")
     if operation == "remote_apply":
         if transaction and transaction.get("detection"):
             raise ValueError("Finish physical remote recognition before selecting another profile")

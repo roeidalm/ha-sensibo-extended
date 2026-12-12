@@ -15,5 +15,5 @@
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/roeidalm/ha-sensibo-extended/issues",
   "requirements": [],
-  "version": "0.1.0-beta.7"
+  "version": "0.1.0-beta.8"
 }

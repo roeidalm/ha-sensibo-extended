@@ -31,6 +31,12 @@ Add `https://github.com/roeidalm/ha-sensibo-extended` as a **Custom repository �
 
 The remote wizard saves the original profile before applying a candidate, refreshes capabilities, and supports restoring the original. Physical recognition opens a preparation step and starts only after you confirm you are beside Sensibo with the remote. The wizard shows when to press the handheld remote, counts received signals and preserves recovery until the session stops. Power tests first ask whether the AC is actually on or off. If Sensibo reports a different state, explicit confirmation corrects the reported state before sending the opposite power command. Saving asks whether the AC actually responded. Manual profile selection is a separate, collapsed option. A missing start response is never replayed.
 
+## Setup without a physical remote
+
+Choose **I don’t have a remote → manufacturer**. You can select a known catalog profile or try the manufacturer’s profiles in order. Catalog names may differ from the model number printed on the AC.
+
+For each candidate, confirm the AC’s actual power state and approve one test. The wizard temporarily applies that profile and sends one opposite-power command. **Yes** saves the tested profile. **No** restores the previous profile and offers the next candidate; it never sends the next test automatically. Exhausting the list, cancellation or a ten-minute idle timeout restores the original profile. Progress survives HA restarts; an uncertain write requires recovery rather than a replay.
+
 ## Local rules and history
 
 Rules are created in the dashboard. Cloud schedules and Climate React can coexist; inspect them before creating an overlapping local rule. Pending local timer decisions are saved before a command is sent. An ambiguous command result is reported rather than replayed.
@@ -77,3 +83,9 @@ See [capability evidence](docs/capabilities.md), [validation and limitations](do
 בדשבורד אפשר לצפות בנתונים ובהיסטוריה, לייצא CSV, לנהל תחזוקת מסנן, להגדיר הערכת אנרגיה או חיישן חשמל, וליצור כללים מקומיים. מונה מדידה ומונה הערכה נשמרים בנפרד. שינוי ידני מבטל רצפים ממתינים, וכלל חלון פתוח גובר על כללים שמבקשים להפעיל את המזגן.
 
 המידע שזמין לחשבון מיובא ללא שינוי הרשאות או מנוי. שליחת פקודות ממשיכה דרך ענן Sensibo. שיוך ראשוני ל־Wi-Fi אינו כלול בגרסה הזאת.
+
+### הגדרה ללא שלט פיזי
+
+באשף בחרו **״אין לי שלט — בחירת יצרן״**. אפשר לבחור פרופיל מוכר או להשאיר ״לא ידוע״ ולעבור על פרופילי היצרן לפי הסדר. שמות הקטלוג אינם בהכרח מספרי הדגם שעל המזגן.
+
+אחרי אישור נשלחת פקודת בדיקה אחת. ״כן, הגיב כראוי״ שומר את הפרופיל; ״לא הגיב״ משחזר את הפרופיל הקודם ומציע את הבא. כל בדיקה נוספת מחכה ללחיצה שלכם.

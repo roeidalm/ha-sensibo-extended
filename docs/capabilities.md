@@ -37,3 +37,5 @@ On 12 December 2026, the installed AirQ wizard selected one suggested alternativ
 ## Data and subscription boundaries
 
 Only data the authenticated account returns is imported. No entitlement flags, trial flags, subscription checks or device permissions are modified. Local features are independent implementations, not the vendor's proprietary algorithms. Missing measurements remain missing. Runtime is commanded-on time, not compressor runtime. Local rules still require a working cloud connection to send commands.
+
+Manual matching without a physical handset uses the same verified catalog, profile-write and AC-state contracts. Manufacturer/profile choice is read-only until an explicit test confirmation. The server persists the queue and accepts yes/no only for the tested candidate. A negative answer restores the original before offering another candidate; it never sends another test autonomously. This sequence is tested offline; no new hardware-compatibility claims are made for alternative profiles.

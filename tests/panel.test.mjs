@@ -691,3 +691,162 @@ test("preparation moves keyboard focus to the next instruction", async () => {
   assert.equal(p.shadowRoot.activeElement.id, "remote-heading");
   p.remove();
 });
+
+function manualTx(stage = "ready", index = 0) {
+  return {
+    original: "Example Profile",
+    candidate: stage === "ready" ? null : "Candidate A",
+    expires: Date.now() / 1000 + 600,
+    manual: {
+      id: "manual-setup",
+      brand: "Example",
+      profiles: ["Candidate A", "Candidate B"],
+      index,
+      stage,
+      last_test_on: true,
+    },
+  };
+}
+
+test("no-remote route is prominent and manufacturer selection sends no IR", async () => {
+  const p = remotePanel();
+  const calls = [];
+  p.action = async (op, data) => calls.push([op, data]);
+  await press(p, "manual-open");
+  const brand = p.shadowRoot.querySelector('[name="manual_brand"]');
+  brand.value = "Example";
+  p.change({ target: brand });
+  assert.equal(calls.length, 0);
+  assert.equal(p.shadowRoot.querySelector('[name="manual_profile"]').value, "");
+  await p.submit({
+    preventDefault() {},
+    target: p.shadowRoot.querySelector('[data-form="manual-remote"]'),
+  });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "remote_manual_start");
+  assert.equal(calls[0][1].brand, "Example");
+  assert.equal(calls[0][1].profile, undefined);
+  p.remove();
+});
+
+test("readiness screen offers the no-remote route before listening starts", async () => {
+  const p = remotePanel();
+  const calls = [];
+  p.action = async (op) => calls.push(op);
+  await press(p, "detect");
+  await press(p, "manual-open");
+  assert.equal(calls.length, 0);
+  assert.ok(p.shadowRoot.querySelector('[data-form="manual-remote"]'));
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="detect-ready"]'),
+    null,
+  );
+  p.remove();
+});
+
+test("manual test requires actual state and a separate send confirmation", async () => {
+  const tx = manualTx();
+  const p = remotePanel(tx);
+  const calls = [];
+  p.action = async (op, data) => calls.push([op, data]);
+  await press(p, "remote-actual-off");
+  assert.equal(calls.length, 0);
+  await press(p, "manual-test-confirm");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "remote_manual_test");
+  assert.equal(calls[0][1].actual_on, false);
+  assert.equal(calls[0][1].index, 0);
+  assert.equal(calls[0][1].setup_id, "manual-setup");
+  p.remove();
+});
+
+test("rejecting a candidate advances without automatically sending another command", async () => {
+  const tx = manualTx("awaiting_response");
+  const p = remotePanel(tx);
+  const calls = [];
+  p.action = async (op, data) => {
+    calls.push([op, data]);
+    tx.manual.index = 1;
+    tx.manual.stage = "ready";
+    tx.candidate = null;
+  };
+  await press(p, "manual-no");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "remote_manual_response");
+  assert.equal(calls[0][1].worked, false);
+  assert.ok(p.shadowRoot.querySelector('[data-action="remote-actual-off"]'));
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="manual-test-confirm"]'),
+    null,
+  );
+  assert.match(
+    p.shadowRoot.querySelector(".remote-wizard").textContent,
+    /Candidate B/,
+  );
+  p.remove();
+});
+
+test("manual acceptance saves only after the user answers yes", async () => {
+  const p = remotePanel(manualTx("awaiting_response"));
+  const calls = [];
+  p.action = async (op, data) => {
+    calls.push([op, data]);
+    p.remoteData.transaction = null;
+  };
+  await press(p, "manual-yes");
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "remote_manual_response");
+  assert.equal(calls[0][1].worked, true);
+  assert.equal(p.remoteManual, false);
+  assert.ok(p.shadowRoot.querySelector('[data-action="manual-open"]'));
+  assert.match(p.shadowRoot.querySelector(".toast").textContent, /saved/);
+  p.remove();
+});
+
+test("a stale candidate confirmation cannot send a test for the next profile", async () => {
+  const tx = manualTx();
+  const p = remotePanel(tx);
+  const calls = [];
+  p.action = async (op) => calls.push(op);
+  await press(p, "remote-actual-off");
+  const stale = p.shadowRoot.querySelector(
+    '[data-action="manual-test-confirm"]',
+  );
+  tx.manual.index = 1;
+  p.render();
+  await p.click({ target: stale });
+  assert.equal(calls.length, 0);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="manual-test-confirm"]'),
+    null,
+  );
+  p.remove();
+});
+
+test("uncertain and exhausted manual setups offer recovery instead of another command", async () => {
+  const p = remotePanel(manualTx("uncertain"));
+  assert.ok(p.shadowRoot.querySelector('[data-action="remote-cancel"]'));
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-actual-off"]'),
+    null,
+  );
+  p.remoteData.transaction.manual.stage = "exhausted";
+  p.render();
+  assert.ok(p.shadowRoot.querySelector('[data-action="manual-another"]'));
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="manual-test-confirm"]'),
+    null,
+  );
+  p.remove();
+});
+
+test("manual profile names cannot inject markup", () => {
+  const tx = manualTx();
+  tx.manual.profiles[0] = "<img src=x onerror=alert(1)>";
+  const p = remotePanel(tx);
+  assert.equal(p.shadowRoot.querySelectorAll("img").length, 0);
+  assert.ok(
+    p.shadowRoot.querySelector(".remote-wizard").textContent.includes("<img"),
+  );
+  p.remove();
+});
