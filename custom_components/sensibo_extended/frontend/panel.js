@@ -828,7 +828,11 @@ export class SensiboExtendedPanel extends HTMLElement {
     const archive = imported?.archives?.[this.pair.device.id];
     if (archive)
       body += `<p class="hint">${this.he ? "ארכיון מקומי ב־HA החל מ־" : "Local HA archive since "}${this.fmtTime(archive.first_sample)} · ${this.h(archive.samples)} ${this.he ? "דגימות" : "samples"} · ${this.h(archive.events)} ${this.he ? "אירועים" : "events"}. ${archive.retention_days === 0 ? (this.he ? "שמירה ללא מחיקה." : "Retained indefinitely.") : ""}</p>`;
-    if (Object.values(imported?.sources || {}).some((s) => s.limited))
+    if (
+      Object.values(
+        this.pair.entry.full_import?.sources || imported?.sources || {},
+      ).some((s) => s.limited)
+    )
       body += `<p class="banner">${this.he ? "יובא כל מה שהחשבון מאפשר. נתונים ישנים יותר שהענן אינו מחזיר אינם זמינים; איסוף מקומי ממשיך ב־HA." : "Imported within the account's available access. Older data not returned by the cloud is unavailable; local HA collection continues."}</p>`;
     if (imported?.running)
       body += `<p role="status">${this.h(this.t("loading"))}</p>`;

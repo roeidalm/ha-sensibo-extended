@@ -61,4 +61,4 @@ async def publish_statistics(coordinator, device_id, *, full=False):
     await get_instance(c.hass).async_block_till_done()
     cursors[device_id] = end
     await c.save()
-    return {"available": True, "hours": len(rows), "series": len(series)}
+    return {"available": True, "hours": sum(len(values) for values in series.values()), "series": len(series)}

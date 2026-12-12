@@ -29,7 +29,9 @@ async def coordinator(tmp_path, device):
 async def test_full_import_falls_back_without_losing_authorized_events(tmp_path, device):
     c = await coordinator(tmp_path, device)
     now = time.time()
-    c.client.history.side_effect = [FeatureUnavailable("Not available"), {"temperature": [{"time": now, "value": 25}]}] * 2
+    c.client.history.side_effect = (
+        [FeatureUnavailable("Not available")] * 4 + [{"temperature": [{"time": now, "value": 25}]}]
+    ) * 2
     c.client.events.return_value = [
         {"timestamp": now - 400 * 86400, "event_kind": "state_changed", "details": {"acState": {"on": True}}}
     ]

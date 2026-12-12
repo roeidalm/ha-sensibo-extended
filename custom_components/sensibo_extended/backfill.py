@@ -14,12 +14,15 @@ async def import_history(c, days=1, device_id=None, *, full=False):
     status = c.import_status = {"running": True, "days": days, "samples": 0, "sources": {}, "started": time.time()}
     c.state["history_resume_full"] = full
     c.state["history_import"] = status
+    if full:
+        c.state["history_full_import"] = status
     await c.save()
     try:
         for device in [device_id] if device_id else list(c.data):
             for kind in ("measurements", "events"):
                 result = status["sources"][f"{device}:{kind}"] = {"requested_days": days}
-                requested = days
+                windows = iter([days, *[d for d in (365, 30, 7, 1) if d < days]])
+                requested = next(windows)
                 while True:
                     try:
                         payload = await (
@@ -44,11 +47,11 @@ async def import_history(c, days=1, device_id=None, *, full=False):
                         c.async_update_listeners()
                         await asyncio.sleep(error.retry_after)
                     except FeatureUnavailable:
-                        # A normal documented one-day read is the fallback. Never
-                        # change credentials/entitlements or invent missing samples.
-                        if requested != 1:
+                        # Try smaller normal documented ranges using the same
+                        # account permissions. Never change credentials/entitlements.
+                        if (smaller := next(windows, None)) is not None:
                             result["limited"] = True
-                            requested = 1
+                            requested = smaller
                             continue
                         result.update(complete=False, error="History is unavailable for this account")
                         break

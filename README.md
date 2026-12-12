@@ -97,7 +97,7 @@ The **Alerts** tab configures a Companion App notification action, thresholds an
 
 Firmware remains **availability monitoring only**. Static inspection of the native app's provisioning flow found a wait loop comparing installed and available versions, not an install request; no firmware-write contract is documented in the vendor API. No speculative install endpoint is used. The tested AirQ currently reports SKY40157 for both installed and available firmware.
 
-For the built-in HA intent agent, factual temperature/humidity/status/filter questions can fall back to a clearly labeled local summary when the agent returns `no_intent_match`. Other advice requires the user's configured conversation agent. No settings are applied by the local summary.
+For the built-in HA intent agent, factual temperature/humidity/status/filter questions can fall back to a clearly labeled local summary without forwarding the factual query to a control agent. Other advice requires the user's configured conversation agent. No settings are applied by the local summary.
 
 ### התראות ושמירת היסטוריה
 

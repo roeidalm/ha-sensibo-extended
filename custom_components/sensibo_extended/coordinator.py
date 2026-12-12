@@ -349,6 +349,7 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
             "rules": [r for r in self.rules.state["rules"] if allowed_ids is None or r["device_id"] in allowed_ids],
             "rule_errors": self.state.get("rule_errors", {}),
             "import": self.import_status,
+            "full_import": self.state.get("history_full_import", {}),
             "alerts": {
                 d: self.state.get("alerts", {}).get(d, {}).get("episodes", {})
                 for d in (self.data or {})
