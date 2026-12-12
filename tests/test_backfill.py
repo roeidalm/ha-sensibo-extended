@@ -29,9 +29,13 @@ async def coordinator(tmp_path, device):
 async def test_full_import_falls_back_without_losing_authorized_events(tmp_path, device):
     c = await coordinator(tmp_path, device)
     now = time.time()
-    c.client.history.side_effect = (
-        [FeatureUnavailable("Not available")] * 4 + [{"temperature": [{"time": now, "value": 25}]}]
-    ) * 2
+
+    async def allowed_history(device_id, days):
+        if days > 1:
+            raise FeatureUnavailable("Not available")
+        return {"temperature": [{"time": now, "value": 25}]}
+
+    c.client.history.side_effect = allowed_history
     c.client.events.return_value = [
         {"timestamp": now - 400 * 86400, "event_kind": "state_changed", "details": {"acState": {"on": True}}}
     ]
@@ -90,3 +94,18 @@ async def test_recorder_completed_utc_hours_only_no_fabricated_missing_samples(t
     assert len(values) == 1 and values[0]["mean"] == 22
     assert values[0]["start"].timestamp() == hour - 3600
     recorder.async_block_till_done.assert_awaited_once()
+
+
+async def test_full_import_finds_allowed_window_between_common_ranges(tmp_path, device):
+    c = await coordinator(tmp_path, device)
+    c.client.history.return_value = {}
+
+    async def events(device_id, days):
+        if days > 14:
+            raise FeatureUnavailable("Window not available")
+        return []
+
+    c.client.events.side_effect = events
+    result = await import_history(c, full=True)
+    assert result["sources"][device["id"] + ":events"]["imported_days"] == 14
+    assert c.state["history_full_import"] == result

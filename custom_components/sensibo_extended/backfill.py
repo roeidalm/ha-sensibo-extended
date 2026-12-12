@@ -23,6 +23,7 @@ async def import_history(c, days=1, device_id=None, *, full=False):
                 result = status["sources"][f"{device}:{kind}"] = {"requested_days": days}
                 windows = iter([days, *[d for d in (365, 30, 7, 1) if d < days]])
                 requested = next(windows)
+                best, upper = 0, None
                 while True:
                     try:
                         payload = await (
@@ -36,7 +37,13 @@ async def import_history(c, days=1, device_id=None, *, full=False):
                             device, payload if kind == "measurements" else {}, payload if kind == "events" else None
                         )
                         status["samples"] += count
+                        best = requested
                         result.update(complete=True, imported_days=requested, limited=requested != days)
+                        # Refine between a permitted and denied range, e.g. an
+                        # account that permits 14 days rather than 7 or 30.
+                        if full and upper is not None and upper - best > 1:
+                            requested = (best + upper) // 2
+                            continue
                         break
                     except AuthenticationError:
                         c.entry.async_start_reauth(c.hass)
@@ -47,6 +54,12 @@ async def import_history(c, days=1, device_id=None, *, full=False):
                         c.async_update_listeners()
                         await asyncio.sleep(error.retry_after)
                     except FeatureUnavailable:
+                        upper = requested
+                        if best:
+                            if full and upper - best > 1:
+                                requested = (best + upper) // 2
+                                continue
+                            break
                         # Try smaller normal documented ranges using the same
                         # account permissions. Never change credentials/entitlements.
                         if (smaller := next(windows, None)) is not None:
