@@ -29,7 +29,7 @@ Add `https://github.com/roeidalm/ha-sensibo-extended` as a **Custom repository â
 3. Choose **Reuse an existing Sensibo connection**, an API key, or account login. Reusing an existing connection defaults to read-only observation; device writes stay blocked until this option is changed.
 4. Open **Sensibo Extended** in the sidebar. The existing integration is not changed by setup.
 
-The remote wizard saves the original profile before applying a candidate, refreshes capabilities, and supports restoring the original. Sending a test OFF command is a separate, explicit action. Physical recognition starts from the same wizard, shows received signals and preserves recovery until the session stops. A missing start response is never replayed.
+The remote wizard saves the original profile before applying a candidate, refreshes capabilities, and supports restoring the original. Physical recognition opens a preparation step and starts only after you confirm you are beside Sensibo with the remote. The wizard shows when to press the handheld remote, counts received signals and preserves recovery until the session stops. ON/OFF tests are separate actions with inline confirmation. Saving asks whether the AC actually responded. Manual profile selection is a separate, collapsed option. A missing start response is never replayed.
 
 ## Local rules and history
 

@@ -2,7 +2,7 @@
 
 DOMAIN = "sensibo_extended"
 NAME = "Sensibo Extended"
-VERSION = "0.1.0-beta.5"
+VERSION = "0.1.0-beta.6"
 API_ROOT = "https://home.sensibo.com/api"
 PLATFORMS = ["climate", "sensor", "binary_sensor", "button", "number", "select", "switch", "update"]
 DEFAULT_RETENTION = 365

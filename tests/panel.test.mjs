@@ -228,7 +228,7 @@ test("unavailable physical recognition stays disabled after another action", asy
   p.remove();
 });
 
-test("recognition progress keeps IR tests and commit disabled until a profile is confirmed", () => {
+test("recognition progress hides commands until a profile is confirmed", () => {
   const p = panel(true);
   p.tab = "remote";
   p.remoteData = {
@@ -240,19 +240,24 @@ test("recognition progress keeps IR tests and commit disabled until a profile is
       candidate: null,
       recognition_id: "42",
       expires: Date.now() / 1000 + 600,
-      detection: { state: "listening", signal_count: 0, is_running: true },
+      detection: {
+        state: "listening",
+        signal_count: 0,
+        is_running: true,
+        polled_at: Date.now() / 1000,
+      },
     },
   };
   p.render();
   assert.match(p.shadowRoot.textContent, /פעם אחת/);
-  assert.match(p.shadowRoot.textContent, /אותות שנקלטו: 0/);
   assert.equal(
-    p.shadowRoot.querySelector('[data-action="remote-test"]').disabled,
-    true,
+    p.shadowRoot.querySelector(".remote-reception strong").textContent,
+    "0",
   );
+  assert.equal(p.shadowRoot.querySelector('[data-action="remote-test"]'), null);
   assert.equal(
-    p.shadowRoot.querySelector('[data-action="remote-commit"]').disabled,
-    true,
+    p.shadowRoot.querySelector('[data-action="remote-commit"]'),
+    null,
   );
   assert.equal(p.shadowRoot.querySelector('[data-action="detect"]'), null);
   p.remoteData.transaction.candidate = "Alternate";
@@ -261,6 +266,16 @@ test("recognition progress keeps IR tests and commit disabled until a profile is
     signal_count: 1,
     is_running: true,
   };
+  p.render();
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-test"]').disabled,
+    false,
+  );
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-commit"]'),
+    null,
+  );
+  p.remoteTestSent = true;
   p.render();
   assert.equal(
     p.shadowRoot.querySelector('[data-action="remote-commit"]').disabled,
@@ -298,7 +313,10 @@ test("recognition polling refreshes backend progress without reloading the cloud
   };
   await p.load(true);
   assert.equal(calls.length, 2);
-  assert.match(p.shadowRoot.textContent, /Signals received: 1/);
+  assert.equal(
+    p.shadowRoot.querySelector(".remote-reception strong").textContent,
+    "1",
+  );
   p.remove();
 });
 
@@ -323,9 +341,278 @@ test("an expired recovery can be restored and closed even if cloud running remai
     false,
   );
   assert.equal(
-    p.shadowRoot.querySelector('[data-action="remote-commit"]').disabled,
-    true,
+    p.shadowRoot.querySelector('[data-action="remote-commit"]'),
+    null,
   );
   assert.equal(p.shadowRoot.querySelector('[data-action="detect-poll"]'), null);
+  p.remove();
+});
+
+function remotePanel(transaction = null, he = false) {
+  const p = panel(he);
+  p.tab = "remote";
+  p.remoteData = {
+    catalog: { brands: { Example: ["Example Profile"] } },
+    alternatives: [{ name: "Alternative" }],
+    supports_detection: true,
+    transaction,
+  };
+  p.render();
+  return p;
+}
+function listening() {
+  return {
+    original: "Example Profile",
+    candidate: null,
+    recognition_id: "42",
+    expires: Date.now() / 1000 + 600,
+    detection: {
+      state: "listening",
+      signal_count: 0,
+      is_running: true,
+      polled_at: Date.now() / 1000,
+    },
+  };
+}
+async function press(p, action) {
+  const button = p.shadowRoot.querySelector(`[data-action="${action}"]`);
+  assert.ok(button, `Expected button: ${action}`);
+  await p.click({ target: button });
+}
+
+test("recognition starts only after explicit readiness confirmation", async () => {
+  const p = remotePanel(null, true);
+  const calls = [];
+  p.action = async (op) => calls.push(op);
+  assert.equal(p.shadowRoot.querySelector("details").open, false);
+  await press(p, "detect");
+  assert.equal(calls.length, 0);
+  assert.ok(p.shadowRoot.querySelector('[data-action="detect-ready"]'));
+  assert.equal(p.shadowRoot.querySelector('[data-action="remote-test"]'), null);
+  await press(p, "detect-ready");
+  assert.deepEqual(calls, ["remote_detect_start"]);
+  p.remove();
+});
+
+test("a profile choice is reviewed before it changes Sensibo", async () => {
+  const p = remotePanel();
+  const calls = [];
+  p.action = async (op) => calls.push(op);
+  p.remoteLoad = async () => {};
+  await p.click({
+    target: p.shadowRoot.querySelector('[data-profile="Alternative"]'),
+  });
+  assert.equal(calls.length, 0);
+  assert.match(
+    p.shadowRoot.querySelector(".remote-wizard").textContent,
+    /does not send an infrared command/,
+  );
+  await press(p, "remote-profile-confirm");
+  assert.deepEqual(calls, ["remote_begin", "remote_apply"]);
+  p.remove();
+});
+
+test("power tests need confirmation and saving needs the user's response", async () => {
+  const tx = listening();
+  tx.candidate = "Alternative";
+  tx.detection.state = "found";
+  const p = remotePanel(tx);
+  const calls = [];
+  p.action = async (op, data) => calls.push([op, data]);
+  await press(p, "remote-test");
+  assert.equal(calls.length, 0);
+  assert.ok(p.shadowRoot.querySelector('[data-action="remote-test-confirm"]'));
+  await press(p, "remote-test-back");
+  assert.equal(calls.length, 0);
+  await press(p, "remote-test-on");
+  await press(p, "remote-test-confirm");
+  assert.equal(calls[0][0], "remote_test");
+  assert.equal(calls[0][1].state.on, true);
+  assert.equal(calls.length, 1);
+  assert.ok(p.shadowRoot.querySelector('[data-action="remote-commit"]'));
+  await press(p, "remote-commit");
+  assert.equal(calls[1][0], "remote_commit");
+  p.remove();
+});
+
+test("the physical press acknowledgement only checks reception", async () => {
+  const p = remotePanel(listening());
+  const calls = [];
+  p.action = async (op) => calls.push(op);
+  await press(p, "remote-pressed");
+  assert.deepEqual(calls, ["remote_detect_poll"]);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-pressed"]'),
+    null,
+  );
+  assert.match(
+    p.shadowRoot.querySelector(".remote-wizard").textContent,
+    /Do not press again/,
+  );
+  p.remove();
+});
+
+test("press instructions wait for a fresh listening confirmation", () => {
+  const tx = listening();
+  tx.detection.is_running = null;
+  const p = remotePanel(tx);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-pressed"]'),
+    null,
+  );
+  tx.detection.is_running = true;
+  tx.detection.polled_at = Date.now() / 1000 - 20;
+  p.render();
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-pressed"]'),
+    null,
+  );
+  tx.detection.polled_at = Date.now() / 1000;
+  p.render();
+  assert.ok(p.shadowRoot.querySelector('[data-action="remote-pressed"]'));
+  tx.detection.error = "Status unavailable";
+  p.render();
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-pressed"]'),
+    null,
+  );
+  p.remove();
+});
+
+test("reception updates preserve focus and do not replace unchanged controls", async () => {
+  const tx = listening();
+  const p = remotePanel(tx);
+  let count = 0;
+  p.req = async () => ({
+    transaction: {
+      ...tx,
+      detection: {
+        ...tx.detection,
+        signal_count: count,
+        polled_at: Date.now() / 1000,
+      },
+    },
+  });
+  const button = p.shadowRoot.querySelector('[data-action="remote-pressed"]');
+  button.focus();
+  await p.remoteStatusLoad();
+  assert.equal(p.shadowRoot.activeElement, button);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-pressed"]'),
+    button,
+  );
+  count = 1;
+  await p.remoteStatusLoad();
+  assert.equal(p.shadowRoot.activeElement.dataset.action, "remote-pressed");
+  assert.equal(
+    p.shadowRoot.querySelector(".remote-reception strong").textContent,
+    "1",
+  );
+  p.remove();
+});
+
+test("Hebrew language choice affects only this panel", async () => {
+  const p = remotePanel();
+  await press(p, "language");
+  assert.equal(p.shadowRoot.querySelector("main").dir, "rtl");
+  assert.equal(p.hass.language, "en");
+  const next = panel();
+  assert.equal(next.he, true);
+  dom.window.localStorage.removeItem("sensibo_extended_language");
+  p.remove();
+  next.remove();
+});
+
+test("manual catalog stays open when a brand is selected", () => {
+  const p = remotePanel();
+  p.shadowRoot.querySelector("details").open = true;
+  const select = p.shadowRoot.querySelector('[data-select="brand"]');
+  select.value = "Example";
+  p.change({ target: select });
+  assert.equal(p.shadowRoot.querySelector("details").open, true);
+  assert.equal(
+    p.shadowRoot.querySelector('[name="profile"]').options.length,
+    2,
+  );
+  p.remove();
+});
+
+test("an uncertain start exposes recovery without replaying recognition", async () => {
+  const p = remotePanel();
+  const calls = [];
+  p.load = async () => {};
+  p.req = async (op) => {
+    calls.push(op);
+    if (op === "remote_detect_start") throw new Error("Start not confirmed");
+    assert.equal(op, "remotes");
+    return {
+      ...p.remoteData,
+      transaction: {
+        original: "Example Profile",
+        expires: Date.now() / 1000 + 600,
+        detection: { state: "uncertain" },
+      },
+    };
+  };
+  await press(p, "detect");
+  await press(p, "detect-ready");
+  assert.deepEqual(calls, ["remote_detect_start", "remotes"]);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="detect-ready"]'),
+    null,
+  );
+  assert.ok(p.shadowRoot.querySelector('[data-action="remote-cancel"]'));
+  assert.match(
+    p.shadowRoot.querySelector('[role="alert"]').textContent,
+    /Start not confirmed/,
+  );
+  p.remove();
+});
+
+test("an in-flight start cannot be submitted twice", async () => {
+  const p = remotePanel();
+  let release;
+  let starts = 0;
+  p.load = async () => {};
+  const started = new Promise((resolve) => {
+    release = resolve;
+  });
+  p.req = async (op) => {
+    if (op === "remote_detect_start") {
+      starts++;
+      await started;
+      return listening();
+    }
+    assert.equal(op, "remotes");
+    return { ...p.remoteData, transaction: listening() };
+  };
+  await press(p, "detect");
+  const button = p.shadowRoot.querySelector('[data-action="detect-ready"]');
+  const pending = p.click({ target: button });
+  await p.click({ target: button });
+  assert.equal(starts, 1);
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="remote-pressed"]'),
+    null,
+  );
+  release();
+  await pending;
+  assert.equal(starts, 1);
+  p.remove();
+});
+
+test("device selection cannot change during a command in flight", async () => {
+  const p = remotePanel(listening());
+  p.entries[0].devices.push({
+    ...structuredClone(device),
+    id: "second-device",
+    name: "Other room",
+  });
+  p.busy = true;
+  p.render();
+  await p.click({
+    target: p.shadowRoot.querySelector('[data-device="second-device"]'),
+  });
+  assert.equal(p.selected, device.id);
   p.remove();
 });
