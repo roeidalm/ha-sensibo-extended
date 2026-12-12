@@ -203,3 +203,27 @@ test("history shows operational state without embedded metadata", () => {
   );
   p.remove();
 });
+
+test("unavailable physical recognition stays disabled after another action", async () => {
+  const p = panel();
+  p.tab = "remote";
+  p.remoteData = {
+    catalog: { brands: {} },
+    alternatives: [],
+    supports_detection: false,
+  };
+  p.render();
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="detect"]').disabled,
+    true,
+  );
+  assert.match(p.shadowRoot.textContent, /not available in this beta/);
+  p.req = async () => ({});
+  p.load = async () => p.render();
+  await p.action("refresh");
+  assert.equal(
+    p.shadowRoot.querySelector('[data-action="detect"]').disabled,
+    true,
+  );
+  p.remove();
+});

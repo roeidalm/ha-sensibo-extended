@@ -194,6 +194,10 @@ const words = {
   keepRemote: ["This profile works — keep it", "הפרופיל עובד — שמירה"],
   restoreRemote: ["Restore previous profile", "שחזור הפרופיל הקודם"],
   detect: ["Detect my physical remote", "זיהוי השלט הפיזי"],
+  detectionUnavailable: [
+    "Physical remote recognition is not available in this beta. Choose a brand or a suggested profile.",
+    "זיהוי שלט פיזי אינו זמין בגרסת הבטא הזאת. אפשר לבחור יצרן או פרופיל מומלץ.",
+  ],
   detectInstruction: [
     "Point your physical remote at Sensibo and press the power button twice.",
     "כוונו את השלט הפיזי אל Sensibo ולחצו על כפתור ההפעלה פעמיים.",
@@ -342,9 +346,12 @@ export class SensiboExtendedPanel extends HTMLElement {
   async action(operation, data = {}) {
     if (this.busy) return;
     this.busy = true;
-    this.shadowRoot
-      .querySelectorAll("button[data-op],button[type=submit]")
-      .forEach((b) => (b.disabled = true));
+    const busyButtons = [
+      ...this.shadowRoot.querySelectorAll(
+        "button[data-op],button[type=submit]",
+      ),
+    ].filter((b) => !b.disabled);
+    busyButtons.forEach((b) => (b.disabled = true));
     try {
       const result = await this.req(operation, data);
       this.editing = false;
@@ -357,9 +364,9 @@ export class SensiboExtendedPanel extends HTMLElement {
       throw e;
     } finally {
       this.busy = false;
-      this.shadowRoot
-        .querySelectorAll("button")
-        .forEach((b) => (b.disabled = false));
+      busyButtons.forEach((b) => {
+        if (b.isConnected) b.disabled = false;
+      });
     }
   }
   label(key, input) {
@@ -616,7 +623,7 @@ export class SensiboExtendedPanel extends HTMLElement {
     const profiles = this.brand ? r.catalog.brands?.[this.brand] || [] : [];
     return (
       body +
-      `<h3>${this.h(this.t("alternatives"))}</h3><div class="profile-list">${r.alternatives.map((a) => `<button data-profile="${this.h(a.name)}">${this.h(a.name)}</button>`).join("")}</div><form data-form="remote">${this.label("brand", `<select data-select="brand"><option value="">${this.h(this.t("choose"))}</option>${this.options(Object.keys(r.catalog.brands || {}).sort(), this.brand)}</select>`)}${this.label("profile", `<select name="profile" required><option value="">${this.h(this.t("choose"))}</option>${this.options(profiles, this.remoteChoice)}</select>`)}<button class="primary" type="submit">${this.h(this.t("tryProfile"))}</button></form><div class="native-settings"><button data-action="detect">${this.h(this.t("detect"))}</button></div>`
+      `<h3>${this.h(this.t("alternatives"))}</h3><div class="profile-list">${r.alternatives.map((a) => `<button data-profile="${this.h(a.name)}">${this.h(a.name)}</button>`).join("")}</div><form data-form="remote">${this.label("brand", `<select data-select="brand"><option value="">${this.h(this.t("choose"))}</option>${this.options(Object.keys(r.catalog.brands || {}).sort(), this.brand)}</select>`)}${this.label("profile", `<select name="profile" required><option value="">${this.h(this.t("choose"))}</option>${this.options(profiles, this.remoteChoice)}</select>`)}<button class="primary" type="submit">${this.h(this.t("tryProfile"))}</button></form><div class="native-settings"><button data-action="detect" ${r.supports_detection ? "" : "disabled"}>${this.h(this.t("detect"))}</button></div>${r.supports_detection ? "" : `<p class="hint">${this.h(this.t("detectionUnavailable"))}</p>`}`
     );
   }
   assistView(d) {

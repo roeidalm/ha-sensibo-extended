@@ -212,6 +212,7 @@ async def dispatch(hass, coordinator, operation, device_id, data, context=None):
             "alternatives": await coordinator.client.remote_alternatives(device_id),
             "current": coordinator.data[device_id].get("remoteFlavor"),
             "transaction": coordinator.remote_transactions.get(device_id),
+            "supports_detection": callable(getattr(coordinator.client, "remote_detection", None)),
         }
     elif operation.startswith("remote_"):
         from .remote import remote_action
