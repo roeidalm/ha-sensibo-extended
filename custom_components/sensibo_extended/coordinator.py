@@ -20,7 +20,7 @@ from homeassistant.util import dt as dt_util
 from .api import AuthenticationError, SensiboClient, SensiboError
 from .const import DOMAIN, MEASUREMENT_KEYS
 from .history import HistoryStore
-from .models import public_device, timestamp, validate_state
+from .models import operational_state, public_device, timestamp, validate_state
 from .rules import RuleEngine
 
 LOGGER = logging.getLogger(__name__)
@@ -69,9 +69,9 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
     async def ingest(self, devices: dict) -> None:
         previous = self.data or {}
         for device_id, device in devices.items():
-            current = device.get("acState") or {}
-            old = (previous.get(device_id) or {}).get("acState") or {}
-            if old and current != old:
+            current = operational_state(device.get("acState"))
+            old = operational_state((previous.get(device_id) or {}).get("acState"))
+            if old and current and current != old:
                 expected = self._expected.get(device_id)
                 if (
                     expected

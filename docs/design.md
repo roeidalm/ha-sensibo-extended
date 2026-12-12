@@ -11,4 +11,4 @@ Use HA's existing font, surfaces and theme variables. The only strong visual mot
 - RTL uses logical CSS properties. No remote fonts, analytics, images or JavaScript dependencies.
 - Polling preserves unsaved inputs and focus. A profile selection never sends IR; the separate test button asks for confirmation.
 
-The desktop overview and mobile history were rendered in isolated Chromium through REA with demo data and visually inspected. Numeric units and chart time direction are isolated from RTL text. Live HA deployment review remains pending. DOM behavior, unsaved-input preservation, RTL structure and all eight tabs are covered by local tests.
+The desktop overview and mobile history were rendered in isolated Chromium through REA with demo data and visually inspected. Numeric units and chart time direction are isolated from RTL text. The installed HA dashboard was also checked against a live AirQ for overview, history, filter data and remote-profile selection/recovery. DOM behavior, unsaved-input preservation, RTL structure and all eight tabs are covered by local tests.

@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from .const import HISTORY_METRICS
-from .models import timestamp
+from .models import operational_state, timestamp
 
 
 class HistoryStore:
@@ -92,11 +92,15 @@ class HistoryStore:
             if not isinstance(values, list):
                 continue
             for sample in values:
+                if not isinstance(sample, dict):
+                    continue
                 ts = timestamp(sample.get("time"))
                 if ts is not None and sample.get("value") is not None:
                     rows.append((metric, ts, sample["value"], "sensibo"))
         count = await self.add_measurements(device, rows)
         for event in events or []:
+            if not isinstance(event, dict):
+                continue
             ts = timestamp(event.get("timestamp"))
             if ts is not None:
                 details = event.get("details") or {}
@@ -120,6 +124,8 @@ class HistoryStore:
         self, device: str, kind: str, source: str, details: dict, ts: float | None = None, uid: str | None = None
     ) -> None:
         ts = ts if ts is not None else time.time()
+        if "acState" in details:
+            details = {**details, "acState": operational_state(details["acState"])}
         text = json.dumps(details, ensure_ascii=False, sort_keys=True)
         uid = uid or hashlib.sha256(f"{kind}:{source}:{ts}:{text}".encode()).hexdigest()
         await self._run(self._event, device, uid, ts, kind, source, text)

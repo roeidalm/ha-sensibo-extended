@@ -2,7 +2,9 @@
 
 A standalone Home Assistant custom integration with a bundled dashboard, local history, filter maintenance and local climate rules.
 
-**Development status:** account reads, SSE, history import, native entities and local rules are implemented and tested. Remote catalog browsing, profile selection and recovery are implemented; switching to an alternative and restoring the original were verified through the installed HA wizard on AirQ. **Physical remote detection remains unavailable:** its app request contract still needs observation. Migration acceptance checks are in progress.
+**Beta status:** account reads, SSE, history import, native entities and local rules are implemented and tested. Remote catalog browsing, profile selection and recovery are implemented; switching to an alternative and restoring the original were verified through the installed HA wizard on AirQ. A live migration preserved all 17 existing entity IDs and the original device ID. **Physical remote detection remains unavailable:** its app request contract still needs observation. No alternative profile's physical IR compatibility has been certified.
+
+![Hebrew dashboard preview with demonstration data](docs/images/dashboard.png)
 
 ## Features
 
@@ -16,20 +18,18 @@ A standalone Home Assistant custom integration with a bundled dashboard, local h
 
 Local features do not require a Sensibo subscription. Vendor cloud features remain subject to the account's access. Commands still travel through Sensibo's cloud. Only AirQ has been checked live; other models are discovered by capabilities and remain unverified.
 
-## Development installation
+## Installation through HACS
 
 Requires Home Assistant 2026.12 or newer.
 
-The GitHub repository and HACS release have not been published yet. Installation acceptance tests and remote setup verification must be completed before publication.
+Add `https://github.com/roeidalm/ha-sensibo-extended` as a **Custom repository → Integration** in HACS. Select the beta release if HACS asks whether to show prereleases. You can also copy `custom_components/sensibo_extended` into your HA configuration's `custom_components` directory.
 
-1. For a development installation, copy `custom_components/sensibo_extended` into your HA configuration's `custom_components` directory.
+1. Download Sensibo Extended from HACS, or copy the component directory manually.
 2. Restart Home Assistant and add **Sensibo Extended** under Settings → Devices & services.
 3. Choose **Reuse an existing Sensibo connection**, an API key, or account login. Reusing an existing connection defaults to read-only observation; device writes stay blocked until this option is changed.
 4. Open **Sensibo Extended** in the sidebar. The existing integration is not changed by setup.
 
 The remote wizard saves the original profile before applying a candidate, refreshes capabilities, and supports restoring the original. Sending a test OFF command is a separate, explicit action. Physical remote recognition is not enabled yet.
-
-After publication, `https://github.com/roeidalm/ha-sensibo-extended` will be the HACS **Custom repository → Integration** URL.
 
 ## Local rules and history
 
@@ -60,7 +60,7 @@ npm test
 
 Tests use local HTTP servers, fake devices and temporary databases. They do not send commands to real devices. `scripts/check_live_readonly.py` is a separate, explicit read-only account check that reads credentials from stdin, never command-line arguments.
 
-See [capability evidence](docs/capabilities.md) and [dashboard design](docs/design.md). Private artifacts, credentials, source bundles from the vendor and real account captures are excluded from Git and release archives.
+See [capability evidence](docs/capabilities.md), [validation and limitations](docs/validation.md), and [dashboard design](docs/design.md). Private artifacts, credentials, source bundles from the vendor and real account captures are excluded from Git and release archives.
 
 ---
 
@@ -68,9 +68,9 @@ See [capability evidence](docs/capabilities.md) and [dashboard design](docs/desi
 
 רכיב עצמאי ל־Home Assistant עם דשבורד מובנה בעברית ובאנגלית, היסטוריה מקומית, ניהול מסננים וכללי אקלים מקומיים.
 
-**מצב הפיתוח:** קריאת החשבון, עדכונים חיים, ייבוא היסטוריה, הישויות והכללים המקומיים מומשו ונבדקו. החלפת פרופיל שלט ושחזור הפרופיל המקורי אומתו מתוך אשף HA מול מכשיר AirQ. **זיהוי שלט פיזי עדיין חסום עד אימות בקשות האפליקציה**. בדיקות הקבלה למעבר מהאינטגרציה הרשמית מתבצעות כעת.
+**גרסת בטא:** קריאת החשבון, עדכונים חיים, ייבוא היסטוריה, הישויות והכללים המקומיים מומשו ונבדקו. החלפת פרופיל שלט ושחזור הפרופיל המקורי אומתו מתוך אשף HA מול מכשיר AirQ. במעבר חי נשמרו כל 17 מזהי הישויות ומזהה ההתקן המקורי. **זיהוי שלט פיזי עדיין חסום עד אימות בקשות האפליקציה**. התאמת IR של פרופיל חלופי למזגן עצמו עדיין לא אושרה.
 
-המאגר והריליס להתקנה דרך HACS עדיין לא פורסמו. חבילת הפיתוח מיועדת להתקנה ידנית ולבדיקות; הפרסום ייעשה לאחר אימות ההתקנה והגדרת השלט.
+להתקנה דרך HACS הוסיפו את כתובת המאגר כ־Custom repository מסוג Integration ובחרו בגרסת הבטא. אפשר גם להתקין ידנית. התמונה למעלה מציגה נתוני הדגמה בלבד.
 
 הוספת הרכיב אינה משנה את האינטגרציה הקיימת. בעת ההגדרה אפשר להשתמש במפתח שכבר שמור ב־HA, להזין מפתח API, או להתחבר לחשבון. הסיסמה אינה נשמרת.
 

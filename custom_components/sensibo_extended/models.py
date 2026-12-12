@@ -7,6 +7,15 @@ from typing import Any
 
 from .const import MEASUREMENT_KEYS
 
+AC_STATE_KEYS = frozenset({"on", "mode", "targetTemperature", "temperatureUnit", "fanLevel", "swing", "horizontalSwing", "light"})
+
+
+def operational_state(value: dict | None) -> dict:
+    """Ignore server timestamps and metadata when identifying actual state changes."""
+    if not isinstance(value, dict):
+        return {}
+    return {k: v for k, v in value.items() if k in AC_STATE_KEYS and isinstance(v, (bool, str, int, float))}
+
 
 def timestamp(value: Any) -> float | None:
     if isinstance(value, dict):
@@ -24,8 +33,7 @@ def timestamp(value: Any) -> float | None:
 
 def validate_state(device: dict, update: dict) -> dict:
     """Validate against the currently selected remote, including nonuniform temperatures."""
-    allowed = {"on", "mode", "targetTemperature", "temperatureUnit", "fanLevel", "swing", "horizontalSwing", "light"}
-    if not update or set(update) - allowed:
+    if not update or set(update) - AC_STATE_KEYS:
         raise ValueError("Unsupported AC setting")
     if "on" in update and not isinstance(update["on"], bool):
         raise ValueError("Power must be true or false")
@@ -64,7 +72,7 @@ def public_device(device: dict, local: dict | None = None) -> dict:
         "online": bool((device.get("connectionStatus") or {}).get("isAlive")),
         "firmware": device.get("firmwareVersion"),
         "available_firmware": device.get("currentlyAvailableFirmwareVersion"),
-        "ac_state": device.get("acState") or {},
+        "ac_state": operational_state(device.get("acState")),
         "capabilities": device.get("remoteCapabilities") or {},
         "remote_flavor": device.get("remoteFlavor"),
         "measurements": {k: (device.get("measurements") or {}).get(k) for k in MEASUREMENT_KEYS},
