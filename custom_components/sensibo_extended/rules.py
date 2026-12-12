@@ -132,8 +132,13 @@ class RuleEngine:
                         else:
                             state = rule.get("state", {"on": True}) if condition else {"on": False}
             elif kind == "auto_off":
-                if current.get("on") and (previous is None or not previous.get("on")) and rule_id not in self.state["pending"]:
+                if (
+                    current.get("on")
+                    and (not memory.get("initialized") or (previous is not None and not previous.get("on")))
+                    and rule_id not in self.state["pending"]
+                ):
                     self._pending(rule, now, {"on": False})
+                memory["initialized"] = True
             elif kind == "anti_mold":
                 if previous and previous.get("on") and previous.get("mode") == "cool" and not current.get("on"):
                     state = {"on": True, "mode": "fan"}

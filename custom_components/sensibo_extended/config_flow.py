@@ -103,7 +103,7 @@ class SensiboOptionsFlow(config_entries.OptionsFlow):
             data_schema=vol.Schema(
                 {
                     vol.Optional("retention_days", default=self.config_entry.options.get("retention_days", 365)): vol.All(
-                        vol.Coerce(int), vol.Range(min=7, max=3650)
+                        vol.Coerce(int), vol.Range(min=0, max=36500)
                     ),
                     vol.Optional("read_only", default=self.config_entry.options.get("read_only", False)): bool,
                 }

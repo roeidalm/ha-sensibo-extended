@@ -11,12 +11,16 @@ from homeassistant.components import websocket_api
 from homeassistant.exceptions import HomeAssistantError
 from homeassistant.helpers import entity_registry as er
 
+from .alerts import DEFAULTS
 from .api import FeatureUnavailable, SensiboError, identifier
 from .const import DOMAIN
 
-READS = {"devices", "history", "export", "remotes", "remote_status", "cloud_schedules"}
+READS = {"devices", "history", "export", "remotes", "remote_status", "cloud_schedules", "archive_status"}
 CONTROL = {"set_state", "assume_state", "timer"}
 ADMIN = {
+    "alert_settings",
+    "alert_options",
+    "test_alert",
     "reset_filter",
     "settings",
     "import_history",
@@ -79,6 +83,63 @@ async def dispatch(hass, coordinator, operation, device_id, data, context=None):
         return coordinator.snapshot()
     if device_id and device_id not in coordinator.data:
         raise ValueError("Device is not part of this account")
+    if operation == "archive_status":
+        fields(data, [])
+        return await coordinator.history.summary(device_id)
+    if operation == "alert_options":
+        fields(data, [])
+        return {"targets": sorted(s for s in hass.services.async_services().get("notify", {}) if s.startswith("mobile_app_"))}
+    if operation == "alert_settings":
+        fields(data, DEFAULTS)
+        values = {**DEFAULTS, **coordinator.state["devices"].get(device_id, {}).get("alerts", {}), **data}
+        if type(values["enabled"]) is not bool or values["language"] not in {"he", "en"}:
+            raise ValueError("Choose an alert language and enabled state")
+        target = values["notify_service"]
+        if target and (
+            not isinstance(target, str) or not target.startswith("mobile_app_") or not hass.services.has_service("notify", target)
+        ):
+            raise ValueError("Choose an available Companion App notification action")
+        for key, low, high in (
+            ("performance_minutes", 10, 240),
+            ("long_run_hours", 1, 48),
+            ("humidity_limit", 1, 100),
+            ("co2_limit", 400, 10000),
+            ("tvoc_limit", 1, 100000),
+        ):
+            value = float(values[key])
+            if not math.isfinite(value) or not low <= value <= high:
+                raise ValueError("Alert threshold is outside the supported range")
+            values[key] = value
+        for key in ("window_entity", "presence_entity"):
+            if values[key] and (
+                not isinstance(values[key], str)
+                or not values[key].startswith(("binary_sensor.", "person.", "device_tracker.", "input_boolean."))
+                or not hass.states.get(values[key])
+            ):
+                raise ValueError("Choose an existing window or presence entity")
+        local = coordinator.state["devices"].setdefault(device_id, {})
+        changed_target = (local.get("alerts") or {}).get("notify_service") != target
+        local["alerts"] = values
+        if changed_target:
+            for episode in coordinator.state.get("alerts", {}).get(device_id, {}).get("episodes", {}).values():
+                episode.pop("delivered", None)
+                episode.pop("attempted", None)
+        await coordinator.save()
+        await coordinator.alerts.check()
+        coordinator.async_update_listeners()
+        return {"success": True}
+    if operation == "test_alert":
+        fields(data, [])
+        options = coordinator.state["devices"].get(device_id, {}).get("alerts", {})
+        if not options.get("notify_service"):
+            raise ValueError("Select a phone notification action first")
+        await coordinator.alerts.notify(
+            options["notify_service"],
+            "Sensibo Extended",
+            "התראת בדיקה מ־Home Assistant" if options.get("language") == "he" else "Test notification from Home Assistant",
+            "sensibo_extended_test",
+        )
+        return {"success": True}
     if operation in {"history", "export"}:
         fields(data, ["start", "end", "metric", "resolution"])
         start, end = time_range(data)
@@ -96,12 +157,19 @@ async def dispatch(hass, coordinator, operation, device_id, data, context=None):
         await coordinator.client.assume_state(device_id, data["on"])
         await coordinator.refresh_device(device_id)
     elif operation == "reset_filter":
-        fields(data, ["local_only"])
+        fields(data, ["local_only", "test"])
+        if "test" in data and type(data["test"]) is not bool:
+            raise ValueError("Test must be true or false")
         if not data.get("local_only", False):
             await coordinator.client.reset_filter(device_id)
         coordinator.state["devices"].setdefault(device_id, {}).update(filter_seconds=0, last_cleaned=time.time())
         await coordinator.save()
-        await coordinator.history.add_event(device_id, "filter_reset", "manual", {"local_only": bool(data.get("local_only"))})
+        await coordinator.history.add_event(
+            device_id,
+            "filter_reset",
+            "manual",
+            {"local_only": bool(data.get("local_only")), "simulated_cleaning": data.get("test", False)},
+        )
         await coordinator.refresh_device(device_id)
     elif operation == "settings":
         fields(data, ["rated_watts", "tariff", "power_entity", "filter_hours", "agent_id"])
@@ -124,11 +192,11 @@ async def dispatch(hass, coordinator, operation, device_id, data, context=None):
         await coordinator.save()
         coordinator.async_update_listeners()
     elif operation == "import_history":
-        fields(data, ["days"])
+        fields(data, ["days", "full"])
         days = int(data.get("days", 7))
-        if not 1 <= days <= 365:
-            raise ValueError("Choose 1–365 days")
-        return await coordinator.import_history(days, device_id)
+        if not 1 <= days <= 36500 or ("full" in data and type(data["full"]) is not bool):
+            raise ValueError("Choose 1–36500 days")
+        return await coordinator.import_history(days, device_id, full=data.get("full", False))
     elif operation == "rule_save":
         rule = coordinator.rules.save({**data, "device_id": device_id}, coordinator.data)
         coordinator._listen_external()
@@ -240,9 +308,15 @@ async def dispatch(hass, coordinator, operation, device_id, data, context=None):
         service_data = {"text": text, "language": data.get("language", "en")}
         if agent := coordinator.state["devices"].get(device_id, {}).get("agent_id"):
             service_data["agent_id"] = agent
-        return await hass.services.async_call(
+        response = await hass.services.async_call(
             "conversation", "process", service_data, blocking=True, return_response=True, context=context
         )
+        if not agent and (response or {}).get("response", {}).get("data", {}).get("code") == "no_intent_match":
+            from .assist import local_answer
+
+            if answer := local_answer(device, question, data.get("language", "en")):
+                return answer
+        return response
     else:
         raise ValueError("Unsupported operation")
     return {"success": True}

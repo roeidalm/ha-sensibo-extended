@@ -21,3 +21,7 @@ class SensiboUpdate(SensiboEntity, UpdateEntity):
     @property
     def latest_version(self):
         return self.device.get("currentlyAvailableFirmwareVersion") or self.installed_version
+
+    @property
+    def extra_state_attributes(self):
+        return {"update_managed_by": "Sensibo", "manual_install_supported": False}

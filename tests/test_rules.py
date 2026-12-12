@@ -107,3 +107,20 @@ def test_open_window_prevents_conflicting_threshold_turn_on(device):
 
 def test_legacy_case_insensitive_swing_values_are_mapped(device):
     assert validate_state(device, {"swing": "rangefull"})["swing"] == "rangeFull"
+
+
+def test_new_auto_off_arms_when_device_is_already_running_without_replay(device):
+    engine = RuleEngine()
+    device["acState"]["on"] = True
+    now = datetime.now(UTC)
+    tick(engine, device, now)  # Device was already running before this rule existed.
+    rule = engine.save({"kind": "auto_off", "device_id": device["id"], "minutes": 1}, {device["id"]: device})
+    tick(engine, device, now)
+    assert rule["id"] in engine.state["pending"]
+    commands = tick(engine, device, datetime.fromtimestamp(now.timestamp() + 61, UTC))
+    assert len(commands) == 1 and commands[0]["state"] == {"on": False}
+    # A failed/uncertain write must not schedule a duplicate off every minute.
+    assert not tick(engine, device, datetime.fromtimestamp(now.timestamp() + 130, UTC))
+    restored = RuleEngine(copy.deepcopy(engine.state))
+    assert not tick(restored, device, datetime.fromtimestamp(now.timestamp() + 200, UTC))
+    assert not restored.state["pending"]

@@ -81,7 +81,7 @@ test("Hebrew RTL and complete room overview", () => {
   assert.equal(p.shadowRoot.querySelector("main").dir, "rtl");
   assert.match(p.shadowRoot.textContent, /טמפרטורה/);
   assert.match(p.shadowRoot.textContent, /24.5/);
-  assert.equal(p.shadowRoot.querySelectorAll("[role=tab]").length, 8);
+  assert.equal(p.shadowRoot.querySelectorAll("[role=tab]").length, 9);
   p.remove();
 });
 test("device name cannot inject HTML into the dashboard", () => {
@@ -154,6 +154,7 @@ test("all dashboard tabs render safely", () => {
     "rules",
     "remote",
     "assist",
+    "alerts",
   ]) {
     p.tab = tab;
     p.render();
@@ -865,5 +866,23 @@ test("manufacturer selection hides unlabelled catalog defaults", async () => {
     ).disabled,
     true,
   );
+  p.remove();
+});
+
+test("alert settings save only configuration and require an explicit phone test", async () => {
+  const p = panel(true);
+  p.tab = "alerts";
+  p.render();
+  const form = p.shadowRoot.querySelector('[data-form="alerts"]');
+  assert.ok(form);
+  assert.ok(p.shadowRoot.querySelector('[data-action="test-alert"]').disabled);
+  const calls = [];
+  p.action = async (operation, data) => calls.push([operation, data]);
+  await p.submit({ preventDefault() {}, target: form });
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0][0], "alert_settings");
+  assert.equal(calls[0][1].notify_service, null);
+  assert.equal(calls[0][1].performance_minutes, 30);
+  assert.ok(!calls.some(([op]) => op === "set_state" || op === "test_alert"));
   p.remove();
 });

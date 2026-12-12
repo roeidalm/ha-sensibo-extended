@@ -65,7 +65,7 @@
       "init": {
         "title": "History and connection",
         "data": {
-          "retention_days": "Detailed history retention (days)",
+          "retention_days": "Detailed history and log retention in days (0 = keep indefinitely)",
           "read_only": "Read only — block device changes and commands"
         }
       }

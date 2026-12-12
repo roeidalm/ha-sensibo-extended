@@ -55,7 +55,7 @@ class HistoryStore:
 
     def _add_measurements(self, device, rows) -> int:
         hours = set()
-        cutoff = time.time() - self.retention_days * 86400
+        cutoff = time.time() - self.retention_days * 86400 if self.retention_days else -math.inf
         with sqlite3.connect(self.path) as db:
             before = db.total_changes
             for metric, ts, value, source in rows:
@@ -112,7 +112,7 @@ class HistoryStore:
                 }
                 await self.add_event(
                     device,
-                    str(event.get("eventKind", "cloud")),
+                    str(event.get("eventKind", event.get("event_kind", "cloud"))),
                     "sensibo",
                     safe,
                     ts,
@@ -187,7 +187,44 @@ class HistoryStore:
         await self._run(self._prune)
 
     def _prune(self) -> None:
+        if not self.retention_days:
+            return
         cutoff = time.time() - self.retention_days * 86400
         with sqlite3.connect(self.path) as db:
             db.execute("DELETE FROM measurements WHERE ts<?", (cutoff,))
             db.execute("DELETE FROM events WHERE ts<?", (cutoff,))
+
+    async def summary(self, device: str) -> dict:
+        return await self._run(self._summary, device)
+
+    def _summary(self, device):
+        with sqlite3.connect(self.path) as db:
+            samples, first, last = db.execute(
+                "SELECT COUNT(*),MIN(ts),MAX(ts) FROM measurements WHERE device=?", (device,)
+            ).fetchone()
+            events, first_event, last_event = db.execute(
+                "SELECT COUNT(*),MIN(ts),MAX(ts) FROM events WHERE device=?", (device,)
+            ).fetchone()
+        return {
+            "samples": samples,
+            "first_sample": first,
+            "last_sample": last,
+            "events": events,
+            "first_event": first_event,
+            "last_event": last_event,
+            "retention_days": self.retention_days,
+        }
+
+    async def statistics(self, device: str, start: float, end: float) -> list[dict]:
+        return await self._run(self._statistics, device, start, end)
+
+    def _statistics(self, device, start, end):
+        with sqlite3.connect(self.path) as db:
+            db.row_factory = sqlite3.Row
+            return [
+                dict(row)
+                for row in db.execute(
+                    "SELECT metric,ts,total/count AS mean,min,max,count FROM hourly WHERE device=? AND ts>=? AND ts<? ORDER BY ts",
+                    (device, start, end),
+                )
+            ]

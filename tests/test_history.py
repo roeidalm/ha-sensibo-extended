@@ -78,3 +78,15 @@ async def test_separate_devices_csv_and_limit(tmp_path):
     rows = list(csv.DictReader(io.StringIO(exported)))
     assert {float(row["value"]) for row in rows} == {22.0, 23.0}
     assert all(row["timestamp_utc"] for row in rows)
+
+
+async def test_zero_retention_preserves_old_raw_and_event_records(tmp_path):
+    store = HistoryStore(str(tmp_path / "history.db"), retention_days=0)
+    await store.initialize()
+    old = time.time() - 5 * 365 * 86400
+    await store.add_measurements("one", [("humidity", old, 0, "sensibo")])
+    await store.add_event("one", "command", "sensibo", {"acState": {"on": False}}, old)
+    await store.prune()
+    result = await store.query("one", old - 1, old + 1, resolution="raw")
+    assert result["measurements"][0]["value"] == 0
+    assert len(result["events"]) == 1

@@ -8,12 +8,18 @@
   "dependencies": [
     "frontend",
     "http",
-    "websocket_api"
+    "websocket_api",
+    "persistent_notification"
   ],
   "documentation": "https://github.com/roeidalm/ha-sensibo-extended",
   "integration_type": "hub",
   "iot_class": "cloud_push",
   "issue_tracker": "https://github.com/roeidalm/ha-sensibo-extended/issues",
   "requirements": [],
-  "version": "0.1.0-beta.9"
+  "version": "0.1.0-beta.10",
+  "after_dependencies": [
+    "recorder",
+    "mobile_app",
+    "conversation"
+  ]
 }

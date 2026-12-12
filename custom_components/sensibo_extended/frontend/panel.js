@@ -54,6 +54,7 @@ const words = {
   control: ["Control", "שליטה"],
   history: ["History", "היסטוריה"],
   filters: ["Filters", "מסננים"],
+  alerts: ["Alerts", "התראות"],
   energy: ["Energy", "אנרגיה"],
   rules: ["Local rules", "כללים מקומיים"],
   remote: ["Remote setup", "הגדרת שלט"],
@@ -686,6 +687,7 @@ export class SensiboExtendedPanel extends HTMLElement {
       "rules",
       "remote",
       "assist",
+      "alerts",
     ];
     this.shadowRoot.innerHTML = `<style>${css}</style><main class="shell" dir="${this.he ? "rtl" : "ltr"}"><header class="top"><h1>${this.h(this.t("title"))}</h1><div class="status"><button class="quiet" data-action="language" lang="${this.he ? "en" : "he"}">${this.t("language")}</button><span class="dot ${pair?.device.online ? "" : "offline"}"></span>${this.h(pair ? this.t(pair.entry.stream_connected ? "live" : "poll") : this.t("loading"))}<button class="quiet" data-action="refresh" aria-label="${this.h(this.t("refresh"))}">↻</button></div></header><div class="rooms" aria-label="${this.he ? "מכשירים" : "Devices"}">${this.entries
       .flatMap((e) => e.devices)
@@ -697,7 +699,9 @@ export class SensiboExtendedPanel extends HTMLElement {
       pair
         ? `<nav class="tabs" role="tablist">${tabs
             .filter(
-              (t) => this.isAdmin || !["rules", "remote", "assist"].includes(t),
+              (t) =>
+                this.isAdmin ||
+                !["rules", "remote", "assist", "alerts"].includes(t),
             )
             .map(
               (t) =>
@@ -742,6 +746,8 @@ export class SensiboExtendedPanel extends HTMLElement {
         return this.remoteView(d);
       case "assist":
         return this.assistView(d);
+      case "alerts":
+        return this.alertsView(d, entry);
     }
     return "";
   }
@@ -817,8 +823,13 @@ export class SensiboExtendedPanel extends HTMLElement {
       "energy_kwh",
       "measured_energy_kwh",
     ];
-    let body = `<div class="toolbar">${this.label("days", `<select data-select="days">${this.options([1, 7, 30, 90, 365].map(String), String(this.days))}</select>`)}${this.label("metric", `<select data-select="metric">${this.options(metrics, this.metric, true)}</select>`)}<button data-action="export">${this.h(this.t("export"))}</button>${this.isAdmin ? `<button data-action="import">${this.h(this.t("import"))}</button>` : ""}</div>`;
+    let body = `<div class="toolbar">${this.label("days", `<select data-select="days">${this.options([1, 7, 30, 90, 365].map(String), String(this.days))}</select>`)}${this.label("metric", `<select data-select="metric">${this.options(metrics, this.metric, true)}</select>`)}<button data-action="export">${this.h(this.t("export"))}</button>${this.isAdmin ? `<button data-action="import">${this.h(this.t("import"))}</button><button data-action="import-all">${this.he ? "ייבוא כל העבר הזמין" : "Import all available history"}</button>` : ""}</div>`;
     const imported = this.pair.entry.import;
+    const archive = imported?.archives?.[this.pair.device.id];
+    if (archive)
+      body += `<p class="hint">${this.he ? "ארכיון מקומי ב־HA החל מ־" : "Local HA archive since "}${this.fmtTime(archive.first_sample)} · ${this.h(archive.samples)} ${this.he ? "דגימות" : "samples"} · ${this.h(archive.events)} ${this.he ? "אירועים" : "events"}. ${archive.retention_days === 0 ? (this.he ? "שמירה ללא מחיקה." : "Retained indefinitely.") : ""}</p>`;
+    if (Object.values(imported?.sources || {}).some((s) => s.limited))
+      body += `<p class="banner">${this.he ? "יובא כל מה שהחשבון מאפשר. נתונים ישנים יותר שהענן אינו מחזיר אינם זמינים; איסוף מקומי ממשיך ב־HA." : "Imported within the account's available access. Older data not returned by the cloud is unavailable; local HA collection continues."}</p>`;
     if (imported?.running)
       body += `<p role="status">${this.h(this.t("loading"))}</p>`;
     else if (imported?.error)
@@ -877,6 +888,45 @@ export class SensiboExtendedPanel extends HTMLElement {
         command_failed: this.he ? "הפקודה לא אושרה" : "Command not confirmed",
       }[e.kind] || e.kind
     );
+  }
+  alertsView(d, entry) {
+    const a = {
+      enabled: true,
+      language: this.he ? "he" : "en",
+      performance_minutes: 30,
+      long_run_hours: 6,
+      humidity_limit: 70,
+      co2_limit: 1200,
+      tvoc_limit: 500,
+      ...d.local.alerts,
+    };
+    const labels = {
+      notify_service: ["Phone notification action", "פעולת ההתראה לטלפון"],
+      performance_minutes: [
+        "Check temperature progress after (minutes)",
+        "בדיקת התקדמות הטמפרטורה לאחר דקות",
+      ],
+      long_run_hours: [
+        "Continuous operation reminder (hours)",
+        "תזכורת פעולה רצופה לאחר שעות",
+      ],
+      humidity_limit: ["Humidity threshold (%)", "סף לחות (%)"],
+      co2_limit: ["CO₂ threshold (ppm)", "סף CO₂ (ppm)"],
+      tvoc_limit: ["TVOC threshold (ppb)", "סף TVOC (ppb)"],
+      window_entity: ["Window sensor (optional)", "חיישן חלון (אופציונלי)"],
+      presence_entity: [
+        "Presence sensor (optional)",
+        "חיישן נוכחות (אופציונלי)",
+      ],
+    };
+    const label = (key, input) =>
+      `<label>${this.h(labels[key][this.he ? 1 : 0])}${input}</label>`;
+    const target = a.notify_service || "";
+    const targets = [...new Set(["", target, ...(this.notifyTargets || [])])];
+    const active = Object.entries(entry.alerts?.[d.id] || {}).filter(
+      ([, e]) => e.active,
+    );
+    return `<h2>${this.h(this.t("alerts"))}</h2><p class="hint">${this.he ? "התראות על מסנן, ניתוק, נתונים חסרים, קושחה, פעולה ממושכת, התקדמות חימום/קירור, לחות ואיכות אוויר. חיישני חלון ונוכחות הם לבחירתך. ההתראות אינן מפעילות או מכבות את המזגן." : "Filter, connectivity, stale data, firmware, long runs, temperature progress, humidity and air quality alerts. Window and presence sensors are optional. Alerts do not control the AC."}</p><form data-form="alerts"><label>${this.he ? "התראות פעילות" : "Alerts enabled"}<select name="enabled"><option value="true" ${a.enabled ? "selected" : ""}>${this.h(this.t("on"))}</option><option value="false" ${!a.enabled ? "selected" : ""}>${this.h(this.t("off"))}</option></select></label>${label("notify_service", `<select name="notify_service">${targets.map((t) => `<option value="${this.h(t)}" ${target === t ? "selected" : ""}>${this.h(t || (this.he ? "התראות ב־HA בלבד" : "HA notifications only"))}</option>`).join("")}</select>`)}<div class="form-grid">${["performance_minutes", "long_run_hours", "humidity_limit", "co2_limit", "tvoc_limit"].map((k) => label(k, this.input(k, a[k], "number", 'min="1" required'))).join("")}${["window_entity", "presence_entity"].map((k) => label(k, this.input(k, a[k] || "", "text"))).join("")}</div><button class="primary" type="submit">${this.h(this.t("save"))}</button></form><p><button data-action="test-alert" ${!target || this.busy ? "disabled" : ""}>${this.he ? "שליחת התראת בדיקה" : "Send test notification"}</button></p><h2>${this.he ? "התראות פעילות" : "Active alerts"}</h2>${active.length ? active.map(([kind, e]) => `<p>${this.h(kind)} · ${this.fmtTime(e.since)}${e.delivery_error ? ` · ${this.he ? "שליחה לטלפון נכשלה; ההתראה נשמרה ב־HA" : "Phone delivery failed; retained in HA"}` : ""}</p>`).join("") : `<p class="hint">${this.he ? "אין התראות פעילות" : "No active alerts"}</p>`}<h2>${this.he ? "קושחה" : "Firmware"}</h2><p><bdi>${this.h(d.firmware || "—")} → ${this.h(d.available_firmware || d.firmware || "—")}</bdi></p><p class="hint">${this.he ? "בדיקת זמינות ומעקב מקומיים. עדיין לא אומתה פעולת התקנה ב־Sensibo; אין כפתור התקנה שאינו פועל." : "Local availability monitoring. A Sensibo installation action has not been verified."}</p><button data-action="refresh">${this.h(this.t("refresh"))}</button>`;
   }
   filtersView(d) {
     const f = d.filter;
@@ -1215,6 +1265,11 @@ export class SensiboExtendedPanel extends HTMLElement {
         this.render();
         if (this.tab === "history") await this.historyLoad();
         if (this.tab === "remote") await this.remoteLoad();
+        if (this.tab === "alerts") {
+          const result = await this.req("alert_options");
+          this.notifyTargets = result.targets;
+          this.render();
+        }
         return;
       }
       if (button.dataset.tab) {
@@ -1313,6 +1368,13 @@ export class SensiboExtendedPanel extends HTMLElement {
         case "reset-filter":
           if (confirm(this.t("resetConfirm")))
             await this.action("reset_filter");
+          break;
+        case "test-alert":
+          await this.action("test_alert");
+          break;
+        case "import-all":
+          await this.action("import_history", { full: true });
+          await this.historyLoad();
           break;
         case "import":
           await this.action("import_history", { days: this.days });
@@ -1541,6 +1603,29 @@ export class SensiboExtendedPanel extends HTMLElement {
         case "timer":
           await this.action("timer", { minutes: Number(data.minutes) });
           break;
+        case "alerts": {
+          const settings = {
+            ...data,
+            enabled: data.enabled === "true",
+            language: this.he ? "he" : "en",
+          };
+          for (const key of [
+            "performance_minutes",
+            "long_run_hours",
+            "humidity_limit",
+            "co2_limit",
+            "tvoc_limit",
+          ])
+            settings[key] = Number(settings[key]);
+          for (const key of [
+            "notify_service",
+            "window_entity",
+            "presence_entity",
+          ])
+            settings[key] ||= null;
+          await this.action("alert_settings", settings);
+          break;
+        }
         case "filter":
           await this.action("settings", {
             filter_hours: Number(data.filter_hours),

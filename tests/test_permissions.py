@@ -8,7 +8,20 @@ import pytest
 from custom_components.sensibo_extended.websocket import time_range, ws_request
 
 
-@pytest.mark.parametrize("operation", ["remote_apply", "remote_test", "rule_save", "settings", "assist", "reset_filter"])
+@pytest.mark.parametrize(
+    "operation",
+    [
+        "remote_apply",
+        "remote_test",
+        "rule_save",
+        "settings",
+        "assist",
+        "reset_filter",
+        "alert_settings",
+        "alert_options",
+        "test_alert",
+    ],
+)
 async def test_non_admin_cannot_manage_through_websocket(operation):
     from custom_components.sensibo_extended import websocket
 

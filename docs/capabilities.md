@@ -39,3 +39,12 @@ On 12 December 2026, the installed AirQ wizard selected one suggested alternativ
 Only data the authenticated account returns is imported. No entitlement flags, trial flags, subscription checks or device permissions are modified. Local features are independent implementations, not the vendor's proprietary algorithms. Missing measurements remain missing. Runtime is commanded-on time, not compressor runtime. Local rules still require a working cloud connection to send commands.
 
 Manual matching without a physical handset uses the same verified catalog, profile-write and AC-state contracts. Manufacturer/profile choice is read-only until an explicit test confirmation. The server persists the queue and accepts yes/no only for the tested candidate. A negative answer restores the original before offering another candidate; it never sends another test autonomously. The positive path was subsequently verified live through the HA interface using the original profile: the user confirmed the OFF response, the wizard saved it, and normal HA ON control was also confirmed. Rejection/exhaustion paths remain covered offline; no hardware-compatibility claims are made for alternative profiles.
+
+
+## Firmware investigation (3.8.20 / build 6025)
+
+The shipped Dart AOT methods `StartProvisioningScreenBloc.checkDeviceVersionAndUpdateFirmware` (0x3ddd68), `._waitForDeviceToUpdateFirmware` (0x3de07c), and `Device.isUpdatingFirmware` (0x34a0d8) initiate a wait and compare reported firmware versions. The API implementation's method inventory and official web client expose firmware reads but no install action. This is negative evidence, not proof that no private vendor endpoint exists. Installation remains unimplemented until an actual supported write contract is established; no write probes or firmware flash were attempted.
+
+## Local alerts and archive
+
+Persistent local alerts and mobile notifications, independent event/measurement backfills, unlimited detailed retention (option 0), and hourly Recorder external statistics were added in beta.10. Imported statistics use a separate `sensibo_extended:*` namespace so that historical data from the preserved official entities cannot be overwritten by an incomplete cloud import. Native entities continue their existing Recorder statistics.

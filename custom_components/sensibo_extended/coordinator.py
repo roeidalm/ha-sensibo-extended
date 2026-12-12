@@ -17,12 +17,15 @@ from homeassistant.helpers.storage import Store
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from homeassistant.util import dt as dt_util
 
+from .alerts import AlertManager
 from .api import AuthenticationError, SensiboClient, SensiboError
+from .backfill import import_history as run_import
 from .const import DOMAIN, MEASUREMENT_KEYS
 from .history import HistoryStore
 from .models import operational_state, public_device, timestamp, validate_state
 from .remote import remote_action
 from .rules import RuleEngine
+from .statistics import publish_statistics
 
 LOGGER = logging.getLogger(__name__)
 
@@ -35,6 +38,8 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         self.stream_connected = False
         self._stream_task = None
         self._remote_task = None
+        self._maintenance_task = None
+        self.alerts = AlertManager(self)
         self._last_full = 0.0
         self._last_tick = time.time()
         self._locks: dict[str, asyncio.Lock] = {}
@@ -58,6 +63,8 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
                 transaction["detection"]["state"] = "uncertain"
             if transaction.get("manual", {}).get("stage") in {"applying", "testing", "restoring"}:
                 transaction["manual"]["stage"] = "uncertain"
+        self.import_status = self.state.get("history_import", {})
+        self.import_status["running"] = False
         await self.history.initialize()
 
     async def _async_update_data(self) -> dict:
@@ -65,10 +72,12 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
             return self.data
         try:
             result = {p["id"]: p for p in await self.client.devices()}
+            self.state["auth_failed"] = False
             await self.ingest(result)
             self._last_full = time.monotonic()
             return result
         except AuthenticationError as error:
+            await self.alerts.check(auth_failed=True)
             raise ConfigEntryAuthFailed(str(error)) from error
         except SensiboError as error:
             raise UpdateFailed(str(error)) from error
@@ -76,6 +85,11 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
     async def ingest(self, devices: dict) -> None:
         previous = self.data or {}
         for device_id, device in devices.items():
+            old_firmware = (previous.get(device_id) or {}).get("firmwareVersion")
+            if old_firmware and device.get("firmwareVersion") and old_firmware != device["firmwareVersion"]:
+                await self.history.add_event(
+                    device_id, "firmware_changed", "sensibo", {"previous": old_firmware, "installed": device["firmwareVersion"]}
+                )
             current = operational_state(device.get("acState"))
             old = operational_state((previous.get(device_id) or {}).get("acState"))
             if old and current and current != old:
@@ -105,7 +119,27 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         )
         self.entry.async_on_unload(async_track_time_interval(self.hass, self._tick, timedelta(seconds=30)))
         self._listen_external()
-        self.entry.async_create_background_task(self.hass, self.import_history(1), f"{DOMAIN} initial history")
+        self._maintenance_task = self.entry.async_create_background_task(
+            self.hass, self._maintenance_loop(), f"{DOMAIN} history and statistics"
+        )
+
+    async def _maintenance_loop(self) -> None:
+        while True:
+            try:
+                await self.import_history(1, full=self.state.get("history_resume_full", False))
+                for _ in range(12):
+                    for device_id in list(self.data or {}):
+                        await publish_statistics(self, device_id)
+                    await self.history.prune()
+                    await asyncio.sleep(3600)
+            except AuthenticationError:
+                await self.alerts.check(auth_failed=True)
+                self.entry.async_start_reauth(self.hass)
+                return
+            except SensiboError, HomeAssistantError, OSError, ValueError:
+                self.import_status.update(running=False, error="Local history maintenance failed; the archive is retained")
+                await self.save()
+                await asyncio.sleep(900)
 
     async def _remote_loop(self) -> None:
         """Resume pending recognition after restart, including delayed cancellation."""
@@ -178,6 +212,7 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
                         self._last_full = 0
                         await self.async_request_refresh()
             except AuthenticationError:
+                await self.alerts.check(auth_failed=True)
                 self.entry.async_start_reauth(self.hass)
                 return
             except SensiboError, OSError, TimeoutError, ValueError, aiohttp_error_types():
@@ -288,8 +323,13 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
                     await self.command(
                         command["device_id"], command["state"], source="local_rule", generation=command.get("generation")
                     )
+                    self.state.setdefault("rule_errors", {}).pop(command["rule_id"], None)
                 except HomeAssistantError as error:
                     self.state.setdefault("rule_errors", {})[command["rule_id"]] = str(error)
+                    await self.history.add_event(
+                        command["device_id"], "rule_failed", "local_rule", {"rule_id": command["rule_id"], "error": str(error)}
+                    )
+            await self.alerts.check()
             self.async_update_listeners()
 
     async def save(self) -> None:
@@ -309,28 +349,21 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
             "rules": [r for r in self.rules.state["rules"] if allowed_ids is None or r["device_id"] in allowed_ids],
             "rule_errors": self.state.get("rule_errors", {}),
             "import": self.import_status,
+            "alerts": {
+                d: self.state.get("alerts", {}).get(d, {}).get("episodes", {})
+                for d in (self.data or {})
+                if allowed_ids is None or d in allowed_ids
+            },
         }
 
-    async def import_history(self, days: int = 7, device_id: str | None = None) -> dict:
-        if self.import_status.get("running"):
-            return self.import_status
-        days = max(1, min(int(days), self.history.retention_days, 365))
-        self.import_status = {"running": True, "days": days, "samples": 0}
-        try:
-            for device in [device_id] if device_id else list(self.data):
-                measurements = await self.client.history(device, days)
-                events = await self.client.events(device, days)
-                self.import_status["samples"] += await self.history.import_cloud(device, measurements, events)
-            await self.history.prune()
-            self.import_status["last_import"] = time.time()
-        except SensiboError as error:
-            self.import_status["error"] = str(error)
-        finally:
-            self.import_status["running"] = False
-            self.async_update_listeners()
-        return self.import_status
+    async def import_history(self, days: int = 1, device_id: str | None = None, *, full=False) -> dict:
+        return await run_import(self, days, device_id, full=full)
 
     async def stop(self) -> None:
+        if self._maintenance_task:
+            self._maintenance_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await self._maintenance_task
         if self._remote_task:
             self._remote_task.cancel()
             with suppress(asyncio.CancelledError):
