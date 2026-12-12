@@ -63,3 +63,22 @@ def test_migration_refuses_different_account():
     entries["data"]["entries"][1]["data"]["api_key"] = "other-account"
     with pytest.raises(ValueError, match="same account"):
         plan_migration(entries, registry, devices, "old", "new")
+
+
+def test_modern_split_devices_merge_into_original_device_id():
+    entries, registry, devices = fixtures()
+    registry["data"]["entities"][1]["device_id"] = "duplicate-device"
+    registry["data"]["entities"].append(
+        {**registry["data"]["entities"][1], "entity_id": "sensor.study_temperature", "unique_id": "example-device-temperature"}
+    )
+    devices["data"]["devices"] = [
+        {"id": "same-device", "config_entry_id": "old", "identifiers": [["sensibo", "example-device"]], "name_by_user": "My AC"},
+        {"id": "duplicate-device", "config_entry_id": "new", "identifiers": [["sensibo_extended", "example-device"]]},
+    ]
+    _, registry, devices, _ = plan_migration(entries, registry, devices, "old", "new")
+    assert all(e["device_id"] == "same-device" for e in registry["data"]["entities"])
+    assert len(devices["data"]["devices"]) == 1
+    device = devices["data"]["devices"][0]
+    assert device["id"] == "same-device" and device["config_entry_id"] == "new"
+    assert device["primary_config_entry"] == "new" and device["name_by_user"] == "My AC"
+    assert ["sensibo_extended", "example-device"] in device["identifiers"]

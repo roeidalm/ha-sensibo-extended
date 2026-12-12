@@ -2,7 +2,7 @@
 
 A standalone Home Assistant custom integration with a bundled dashboard, local history, filter maintenance and local climate rules.
 
-**Development status:** account reads, SSE, history import, native entities and local rules are implemented and tested. Remote catalog browsing and the recoverable setup controller are implemented. **Remote profile writes and physical remote detection are not enabled yet:** their app request contracts still need observation. The migration to replace the official integration has not been performed.
+**Development status:** account reads, SSE, history import, native entities and local rules are implemented and tested. Remote catalog browsing, profile selection and recovery are implemented; switching to an alternative and restoring the original were verified through the installed HA wizard on AirQ. **Physical remote detection remains unavailable:** its app request contract still needs observation. Migration acceptance checks are in progress.
 
 ## Features
 
@@ -24,10 +24,10 @@ The GitHub repository and HACS release have not been published yet. Installation
 
 1. For a development installation, copy `custom_components/sensibo_extended` into your HA configuration's `custom_components` directory.
 2. Restart Home Assistant and add **Sensibo Extended** under Settings → Devices & services.
-3. Choose **Reuse an existing Sensibo connection**, an API key, or account login.
+3. Choose **Reuse an existing Sensibo connection**, an API key, or account login. Reusing an existing connection defaults to read-only observation; device writes stay blocked until this option is changed.
 4. Open **Sensibo Extended** in the sidebar. The existing integration is not changed by setup.
 
-The current development build has no enabled remote-write adapter. Its remote setup screen reports this explicitly and leaves the configured remote unchanged.
+The remote wizard saves the original profile before applying a candidate, refreshes capabilities, and supports restoring the original. Sending a test OFF command is a separate, explicit action. Physical remote recognition is not enabled yet.
 
 After publication, `https://github.com/roeidalm/ha-sensibo-extended` will be the HACS **Custom repository → Integration** URL.
 
@@ -68,7 +68,7 @@ See [capability evidence](docs/capabilities.md) and [dashboard design](docs/desi
 
 רכיב עצמאי ל־Home Assistant עם דשבורד מובנה בעברית ובאנגלית, היסטוריה מקומית, ניהול מסננים וכללי אקלים מקומיים.
 
-**מצב הפיתוח:** קריאת החשבון, עדכונים חיים, ייבוא היסטוריה, הישויות והכללים המקומיים מומשו ונבדקו. קטלוג השלטים ואשף ההגדרה קיימים, אך **שינוי פרופיל שלט וזיהוי שלט פיזי עדיין חסומים עד אימות בקשות האפליקציה**. המעבר מהאינטגרציה הרשמית עדיין לא בוצע.
+**מצב הפיתוח:** קריאת החשבון, עדכונים חיים, ייבוא היסטוריה, הישויות והכללים המקומיים מומשו ונבדקו. החלפת פרופיל שלט ושחזור הפרופיל המקורי אומתו מתוך אשף HA מול מכשיר AirQ. **זיהוי שלט פיזי עדיין חסום עד אימות בקשות האפליקציה**. בדיקות הקבלה למעבר מהאינטגרציה הרשמית מתבצעות כעת.
 
 המאגר והריליס להתקנה דרך HACS עדיין לא פורסמו. חבילת הפיתוח מיועדת להתקנה ידנית ולבדיקות; הפרסום ייעשה לאחר אימות ההתקנה והגדרת השלט.
 

@@ -191,6 +191,16 @@ class SensiboClient:
     async def remote_alternatives(self, device_id: str) -> list[dict]:
         return await self.request("GET", f"/v2/pods/{identifier(device_id)}/remoteAlternatives")
 
+    async def set_remote(self, device_id: str, profile: str) -> Any:
+        """Select a catalog model; the wizard refreshes capabilities and verifies it.
+
+        Contract: colin-stubbs/sensibo-stuff test.sh (PUT pod, acModel).
+        This call does not itself send an AC state or retry an uncertain write.
+        """
+        if not isinstance(profile, str) or not profile.strip() or len(profile) > 200:
+            raise ValueError("Choose a remote profile from the catalog")
+        return await self.request("PUT", f"/v2/pods/{identifier(device_id)}", {"acModel": profile})
+
     async def history(self, device_id: str, days: int = 7) -> dict:
         return await self.request("GET", f"/v2/pods/{identifier(device_id)}/historicalMeasurements", params={"days": days})
 

@@ -30,10 +30,21 @@ def plan_migration(entries: dict, registry: dict, devices: dict, source: str, ta
         raise ValueError("The two connections must belong to the same account")
     old = [e for e in registry["data"]["entities"] if e.get("config_entry_id") == source]
     new = [e for e in registry["data"]["entities"] if e.get("config_entry_id") == target]
+    if not old:
+        raise ValueError("The source has no entities to transfer")
     supported = {(e["entity_id"].split(".")[0], e["unique_id"]) for e in new}
     missing = [e["entity_id"] for e in old if (e["entity_id"].split(".")[0], e["unique_id"]) not in supported]
     if missing:
         raise ValueError("Target does not support all existing entities: " + ", ".join(missing))
+    new_by_key = {(e["entity_id"].split(".")[0], e["unique_id"]): e for e in new}
+    device_remap = {}
+    for entity in old:
+        previous_id = entity.get("device_id")
+        replacement_id = new_by_key[(entity["entity_id"].split(".")[0], entity["unique_id"])].get("device_id")
+        if previous_id and replacement_id and previous_id != replacement_id:
+            if replacement_id in device_remap and device_remap[replacement_id] != previous_id:
+                raise ValueError("A target device matches more than one original device")
+            device_remap[replacement_id] = previous_id
     old_keys = {(e["entity_id"].split(".")[0], e["unique_id"]) for e in old}
     kept = [
         e
@@ -43,13 +54,33 @@ def plan_migration(entries: dict, registry: dict, devices: dict, source: str, ta
     for entity in kept:
         if entity.get("config_entry_id") == source:
             entity.update(platform=DOMAIN, config_entry_id=target)
+        if entity.get("device_id") in device_remap:
+            entity["device_id"] = device_remap[entity["device_id"]]
     registry["data"]["entities"] = kept
     source_entry["disabled_by"] = "user"
     target_entry.setdefault("options", {})["read_only"] = False
     source_device_ids = {e.get("device_id") for e in old}
+    by_id = {d["id"]: d for d in devices["data"]["devices"]}
+    for duplicate_id, original_id in device_remap.items():
+        original, duplicate = by_id[original_id], by_id[duplicate_id]
+        if original.get("composite_device_id") or duplicate.get("composite_device_id"):
+            raise ValueError("Composite devices require a separate migration review")
+        for key in ("identifiers", "connections"):
+            original[key] = [
+                list(value) for value in dict.fromkeys(tuple(v) for v in original.get(key, []) + duplicate.get(key, []))
+            ]
     for device in devices["data"]["devices"]:
         if device["id"] in source_device_ids:
-            device["config_entries"] = list(dict.fromkeys([*device.get("config_entries", []), target]))
+            if "config_entry_id" in device:
+                # HA 2026.12 devices belong to one config entry; preserve the old ID.
+                device["config_entry_id"] = target
+                device["config_subentry_id"] = None
+                device["primary_config_entry"] = target
+            else:
+                device["config_entries"] = list(dict.fromkeys([*device.get("config_entries", []), target]))
+        if device.get("via_device_id") in device_remap:
+            device["via_device_id"] = device_remap[device["via_device_id"]]
+    devices["data"]["devices"] = [d for d in devices["data"]["devices"] if d["id"] not in device_remap]
     return entries, registry, devices, {"preserved_entities": len(old), "preserved_devices": len(source_device_ids - {None})}
 
 

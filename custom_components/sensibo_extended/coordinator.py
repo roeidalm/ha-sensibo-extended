@@ -95,7 +95,7 @@ class SensiboCoordinator(DataUpdateCoordinator[dict]):
         self._stream_task = self.entry.async_create_background_task(self.hass, self._stream_loop(), f"{DOMAIN} SSE")
         self.entry.async_on_unload(async_track_time_interval(self.hass, self._tick, timedelta(seconds=30)))
         self._listen_external()
-        self.entry.async_create_background_task(self.hass, self.import_history(7), f"{DOMAIN} initial history")
+        self.entry.async_create_background_task(self.hass, self.import_history(1), f"{DOMAIN} initial history")
 
     def _listen_external(self) -> None:
         if remove := getattr(self, "_external_remove", None):

@@ -162,3 +162,44 @@ test("all dashboard tabs render safely", () => {
   }
   p.remove();
 });
+
+test("failed history imports show their error without reporting success", async () => {
+  const p = panel();
+  p.req = async () => ({ error: "Requested history is unavailable" });
+  await assert.rejects(p.action("import_history", { days: 7 }), /unavailable/);
+  assert.match(
+    p.shadowRoot.querySelector("[role=status]").textContent,
+    /Requested history is unavailable/,
+  );
+  p.tab = "history";
+  p.entries[0].import = { error: "<script>denied</script>" };
+  p.render();
+  assert.equal(p.shadowRoot.querySelectorAll("script").length, 0);
+  assert.match(p.shadowRoot.textContent, /<script>denied/);
+  p.remove();
+});
+
+test("history shows operational state without embedded metadata", () => {
+  const p = panel();
+  p.tab = "history";
+  p.hist = {
+    measurements: [],
+    events: [
+      {
+        ts: 1700000000,
+        kind: "state_changed",
+        source: "external",
+        details: {
+          acState: { fanLevel: "high", timestamp: { time: 1700000000 } },
+        },
+      },
+    ],
+  };
+  p.render();
+  assert.match(p.shadowRoot.textContent, /Fan speed: High/);
+  assert.doesNotMatch(
+    p.shadowRoot.textContent,
+    /\[object Object\]|Upper threshold/,
+  );
+  p.remove();
+});

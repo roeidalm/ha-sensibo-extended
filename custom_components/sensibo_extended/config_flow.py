@@ -17,7 +17,7 @@ class SensiboExtendedFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_step_user(self, user_input=None):
         return self.async_show_menu(step_id="user", menu_options=["existing", "api_key", "account"])
 
-    async def _finish(self, data, step_id, schema):
+    async def _finish(self, data, step_id, schema, options=None):
         errors = {}
         client = SensiboClient(async_get_clientsession(self.hass), data.get("api_key", ""), data.get("cookies"))
         try:
@@ -34,7 +34,7 @@ class SensiboExtendedFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self._abort_if_unique_id_mismatch(reason="wrong_account")
                 return self.async_update_reload_and_abort(entry, data_updates=data)
             self._abort_if_unique_id_configured()
-            return self.async_create_entry(title="Sensibo Extended", data=data)
+            return self.async_create_entry(title="Sensibo Extended", data=data, options=options or {})
         except AuthenticationError:
             errors["base"] = "invalid_auth"
         except SensiboError:
@@ -45,11 +45,14 @@ class SensiboExtendedFlow(config_entries.ConfigFlow, domain=DOMAIN):
         entries = {e.entry_id: e.title for e in self.hass.config_entries.async_entries("sensibo")}
         if not entries:
             return self.async_abort(reason="no_existing_entry")
-        schema = vol.Schema({vol.Required("entry_id"): vol.In(entries)})
+        schema = vol.Schema({vol.Required("entry_id"): vol.In(entries), vol.Optional("read_only", default=True): bool})
         if user_input:
             existing = self.hass.config_entries.async_get_entry(user_input["entry_id"])
             return await self._finish(
-                {"api_key": existing.data["api_key"], "source_entry_id": existing.entry_id}, "existing", schema
+                {"api_key": existing.data["api_key"], "source_entry_id": existing.entry_id},
+                "existing",
+                schema,
+                {"read_only": user_input.get("read_only", True)},
             )
         return self.async_show_form(step_id="existing", data_schema=schema)
 
@@ -94,7 +97,7 @@ class SensiboExtendedFlow(config_entries.ConfigFlow, domain=DOMAIN):
 class SensiboOptionsFlow(config_entries.OptionsFlow):
     async def async_step_init(self, user_input=None):
         if user_input:
-            return self.async_create_entry(title="", data=user_input)
+            return self.async_create_entry(title="", data={**self.config_entry.options, **user_input})
         return self.async_show_form(
             step_id="init",
             data_schema=vol.Schema(
@@ -102,6 +105,7 @@ class SensiboOptionsFlow(config_entries.OptionsFlow):
                     vol.Optional("retention_days", default=self.config_entry.options.get("retention_days", 365)): vol.All(
                         vol.Coerce(int), vol.Range(min=7, max=3650)
                     ),
+                    vol.Optional("read_only", default=self.config_entry.options.get("read_only", False)): bool,
                 }
             ),
         )

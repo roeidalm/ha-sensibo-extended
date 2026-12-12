@@ -121,6 +121,23 @@ async def test_filter_reset_method(cloud):
         assert cloud["requests"][0]["url"].endswith("/cleanFiltersNotification")
 
 
+async def test_remote_model_contract_and_read_only_guard(cloud):
+    cloud["body"] = {"status": "success", "result": True}
+    async with aiohttp.ClientSession() as session:
+        client = SensiboClient(session, base_url=cloud["root"])
+        assert await client.set_remote("example-device", "Example Profile") is True
+        request = cloud["requests"][0]
+        assert request["method"] == "PUT"
+        assert request["url"] == "/v2/pods/example-device"
+        import json
+
+        assert json.loads(request["body"]) == {"acModel": "Example Profile"}
+        client.read_only = True
+        with pytest.raises(FeatureUnavailable, match="observation mode"):
+            await client.set_remote("example-device", "Alternate")
+        assert len(cloud["requests"]) == 1
+
+
 async def test_entitlement_rejection_does_not_start_reauthentication(cloud):
     cloud["status"] = 403
     async with aiohttp.ClientSession() as session:

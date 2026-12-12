@@ -12,7 +12,7 @@ The implementation uses independently written protocol handling. Vendor applicat
 | Filter reset | Official webapp client uses DELETE cleanFiltersNotification | Local transport contract tests; no real reset performed | Implemented |
 | Climate, timer, schedules, calibration, Climate React | Documented API and official webapp static client | Offline contracts and real HA entity setup; no real IR tests | Implemented |
 | Remote catalog and alternatives | Native app resources, acModels, remoteAlternatives | Real catalog and alternatives | Implemented |
-| Remote profile write | Native app has a remote-setup flow and `/remote` fragment; complete method/body contract not yet observed | No write attempted | **Blocked pending app observation** |
+| Remote profile write | Public client contract: PUT v2/pods/{id}, JSON acModel; native app has the corresponding setup flow | AirQ live HA wizard: alternative profile read back, original restored; no IR test command | Implemented and verified on AirQ |
 | Physical remote detection | Native app references remoteRecognitionSessions; complete contract not yet observed | No recognition session started | **Blocked pending app observation** |
 | Local schedules, thresholds, auto-off, window/presence, coil drying | Independent HA implementation | Restart, override, stale-data, DST and conflict tests | Implemented |
 | Energy and costs | Local commanded-on time, optional W/kW sensor or user-entered estimate | Offline tests; measured and estimated totals separated | Implemented |
@@ -28,7 +28,11 @@ The implementation uses independently written protocol handling. Vendor applicat
 - REA CLI static application analysis: parent `ev_44f41760751b58043e98a8e7063db3ec683ad62207fe75f2fe9a67de0b4b800f`.
 - The MCP worker referred to an old Node executable. Static JavaScript analysis was completed using the installed REA CLI and current runtime. No global configuration was changed.
 
-Static analysis establishes request declarations, not successful cloud writes. The development build refuses remote changes until a verified cloud adapter is supplied. The transaction controller and recovery behavior are tested with offline adapters; those tests do not establish the missing vendor contract.
+Static analysis establishes request declarations, not successful cloud writes. The transaction controller and recovery behavior are tested with offline adapters. The model-write adapter has also been checked live through the installed HA wizard; physical recognition remains unverified.
+
+The remote model adapter was subsequently implemented from the explicit request in [colin-stubbs/sensibo-stuff/test.sh](https://github.com/colin-stubbs/sensibo-stuff/blob/main/test.sh). It changes the model with a separate PUT before any AC-state command. Physical recognition remains unavailable until its full protocol is observed. Live profile changes are exercised only through the HA setup wizard.
+
+On 12 December 2026, the installed AirQ wizard selected one suggested alternative, confirmed it with a fresh device read, and restored and confirmed the original profile. No AC-state/IR test was requested. This verifies model selection and recovery, not physical compatibility of the alternative.
 
 ## Data and subscription boundaries
 

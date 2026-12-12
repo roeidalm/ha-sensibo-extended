@@ -14,7 +14,8 @@
         "title": "Reuse existing connection",
         "description": "Reuses its key without changing the official integration. Migration is a separate step.",
         "data": {
-          "entry_id": "Sensibo connection"
+          "entry_id": "Sensibo connection",
+          "read_only": "Read only (recommended while checking alongside the existing integration)"
         }
       },
       "api_key": {
@@ -62,9 +63,10 @@
   "options": {
     "step": {
       "init": {
-        "title": "Local history",
+        "title": "History and connection",
         "data": {
-          "retention_days": "Detailed history retention (days)"
+          "retention_days": "Detailed history retention (days)",
+          "read_only": "Read only — block device changes and commands"
         }
       }
     }

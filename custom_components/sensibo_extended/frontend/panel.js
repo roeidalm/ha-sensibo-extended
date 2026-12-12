@@ -273,6 +273,22 @@ export class SensiboExtendedPanel extends HTMLElement {
   t(key) {
     return words[key]?.[this.he ? 1 : 0] || key;
   }
+  stateValue(key, value) {
+    if (key === "fanLevel") {
+      const levels = {
+        low: ["Low", "נמוכה"],
+        medium: ["Medium", "בינונית"],
+        high: ["High", "גבוהה"],
+        auto: ["Auto", "אוטומטי"],
+        quiet: ["Quiet", "שקטה"],
+        strong: ["Strong", "חזקה"],
+      };
+      return levels[value]?.[this.he ? 1 : 0] || value;
+    }
+    return typeof value === "boolean"
+      ? this.t(value ? "on" : "off")
+      : this.t(value);
+  }
   h(value) {
     return escapeHtml(value);
   }
@@ -333,6 +349,7 @@ export class SensiboExtendedPanel extends HTMLElement {
       const result = await this.req(operation, data);
       this.editing = false;
       await this.load();
+      if (result?.error) throw new Error(result.error);
       this.toast(this.t("saved"));
       return result;
     } catch (e) {
@@ -496,6 +513,13 @@ export class SensiboExtendedPanel extends HTMLElement {
       "measured_energy_kwh",
     ];
     let body = `<div class="toolbar">${this.label("days", `<select data-select="days">${this.options([1, 7, 30, 90, 365].map(String), String(this.days))}</select>`)}${this.label("metric", `<select data-select="metric">${this.options(metrics, this.metric, true)}</select>`)}<button data-action="export">${this.h(this.t("export"))}</button>${this.isAdmin ? `<button data-action="import">${this.h(this.t("import"))}</button>` : ""}</div>`;
+    const imported = this.pair.entry.import;
+    if (imported?.running)
+      body += `<p role="status">${this.h(this.t("loading"))}</p>`;
+    else if (imported?.error)
+      body += `<p class="banner warn" role="status">${this.h(imported.error)} ${this.he ? "אפשר לנסות טווח קצר יותר לפי הרשאות החשבון." : "Try a shorter range within your account's access."}</p>`;
+    else if (imported?.last_import)
+      body += `<p class="hint">${this.he ? "ייבוא אחרון" : "Last import"}: ${this.fmtTime(imported.last_import)} · ${this.h(imported.samples)} ${this.he ? "דגימות חדשות או מעודכנות" : "new or updated samples"}</p>`;
     if (!this.hist)
       return body + `<p class="empty">${this.h(this.t("loading"))}</p>`;
     const rows = this.hist.measurements.filter((r) => r.metric === this.metric),
@@ -514,10 +538,21 @@ export class SensiboExtendedPanel extends HTMLElement {
               e.details?.acState
                 ? `<code>${this.h(
                     Object.entries(e.details.acState)
-                      .map(
+                      .filter(
                         ([k, v]) =>
-                          `${this.t(k)}: ${typeof v === "boolean" ? this.t(v ? "on" : "off") : this.t(v)}`,
+                          [
+                            "on",
+                            "mode",
+                            "targetTemperature",
+                            "temperatureUnit",
+                            "fanLevel",
+                            "swing",
+                            "horizontalSwing",
+                            "light",
+                          ].includes(k) &&
+                          ["boolean", "number", "string"].includes(typeof v),
                       )
+                      .map(([k, v]) => `${this.t(k)}: ${this.stateValue(k, v)}`)
                       .join(" · "),
                   )}</code>`
                 : ""
